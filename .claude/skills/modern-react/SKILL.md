@@ -1,6 +1,6 @@
 ---
 name: modern-react
-description: Build and evolve React 19 frontends the modern way — architecture, folder layout, library choices (Vite, TanStack Query, React Router 7, Tailwind, react-hook-form + zod, React Compiler), component/state/data patterns, and the three mandatory run modes (local with mocks, local with a real backend via Docker, production via Docker) including Dockerfiles, nginx config, and env files. Use this skill whenever the user scaffolds a new React or frontend app, adds a page/route/component/feature to an existing React codebase, asks how to structure, refactor, or modernize React code, chooses frontend libraries, or sets up run/Docker/env configuration for a frontend — even when they only say "frontend", "UI", "SPA", "component", "hook", "JSX/TSX", or name a file like `App.tsx`, and even if they never say the word "React".
+description: Build and evolve React 19 frontends the modern way — architecture, folder layout, library choices (Vite, TanStack Query, React Router, Tailwind, react-hook-form + zod, React Compiler), component/state/data patterns, and the three mandatory run modes (local with mocks, local with a real backend via Docker, production via Docker) including Dockerfiles, nginx config, and env files. Use this skill whenever the user scaffolds a new React or frontend app, adds a page/route/component/feature to an existing React codebase, asks how to structure, refactor, or modernize React code, chooses frontend libraries, or sets up run/Docker/env configuration for a frontend — even when they only say "frontend", "UI", "SPA", "component", "hook", "JSX/TSX", or name a file like `App.tsx`, and even if they never say the word "React".
 ---
 
 # Modern React Development
@@ -38,7 +38,7 @@ These are the defaults. Deviating is allowed but should be a deliberate, stated 
 |---|---|---|
 | Build tool | **Vite** | SSR/SEO/RSC needed → Next.js (App Router) |
 | Language | **TypeScript** (strict) | — |
-| Routing | **React Router 7** (data mode) | Using Next.js — its router instead |
+| Routing | **React Router** (data mode, v7+) | Using Next.js — its router instead |
 | Server state | **TanStack Query** | — |
 | Client state | `useState` → URL → Context → **Zustand** | Huge team codebase with existing Redux |
 | Forms | **react-hook-form** + **zod** | Trivial 1-field form → plain state |

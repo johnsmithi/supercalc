@@ -187,7 +187,7 @@ resolve: { alias: { '@': path.resolve(__dirname, './src') } }
 
 ```json
 // tsconfig.json
-{ "compilerOptions": { "baseUrl": ".", "paths": { "@/*": ["./src/*"] } } }
+{ "compilerOptions": { "paths": { "@/*": ["./src/*"] } } }
 ```
 
 Relative imports stay legal inside a single feature folder; crossing a folder boundary

@@ -246,10 +246,23 @@ returns a shutdown func. Run it before exit, or the last batch is lost — which
 the batch describing the crash you are investigating. Give shutdown its own
 `context.Background()` with a timeout; the request context is already cancelled by then.
 
-**An empty `OTLPEndpoint` returns no-op providers.** That is what keeps `make mock-api`
+**An empty `OTLPEndpoint` returns no-op providers.** That is what keeps `make backend local`
 runnable with no collector: instrumentation calls still compile and execute, they just go
 nowhere. Guarding every call site with `if tracer != nil` would be noise in every file
 forever.
+
+**The semconv version must match the one the SDK's `resource.Default()` declares.**
+`resource.Merge` refuses to combine two resources with different Schema URLs and fails at
+startup with `conflicting Schema URL: …/1.41.0 and …/1.26.0`. After any otel upgrade:
+
+```bash
+grep -r 'semconv/v' $(go list -m -f '{{.Dir}}' go.opentelemetry.io/otel/sdk)/resource
+```
+
+This one is worth a test, because the no-op path returns before touching resources — so
+every other test passes while the real startup path is broken. One test that calls `Setup`
+with an endpoint set covers it; the OTLP exporters connect lazily, so no collector is
+needed.
 
 ### Logging
 
@@ -381,7 +394,7 @@ The path is fixed, and the stack is configured so each arrow is a click:
 
 ### Rehearse it
 
-Before trusting any of this, break things on purpose in mode 2: add a 2-second sleep in one
+Before trusting any of this, break things on purpose in the dev state: add a 2-second sleep in one
 handler (p99 moves, an exemplar appears, the trace shows the sleep); return a 500 (error
 panel and burn-rate alert fire); set the pool to one connection under concurrency (wait count
 climbs); **stop the collector** (the service keeps serving traffic and stdout logs continue).

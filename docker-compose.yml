@@ -52,7 +52,7 @@ services:
       - go-mod:/go/pkg/mod
       - go-build:/root/.cache/go-build
     environment:
-      APP_MODE: local
+      APP_MODE: dev
       HTTP_ADDR: ":8080"
       LOG_LEVEL: debug
       DATABASE_URL: postgres://${DB_USER}:${DB_PASSWORD}@db:5432/${DB_NAME}?sslmode=disable

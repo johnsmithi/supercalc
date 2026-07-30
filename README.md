@@ -20,11 +20,11 @@ apps/
     migrations/        golang-migrate
     docker/  Makefile  sqlc.yaml  oapi-codegen.yaml  .golangci.yml
 infra/
-  nginx/               edge reverse proxy + load balancer (mode 3)
-  observability/       OTel Collector, Prometheus, Tempo, Loki, Grafana (modes 2 and 3)
-docker-compose.yml       mode 2 — web + api + db
-docker-compose.prod.yml  mode 3 — edge + web + api replicas + db
-Makefile                 entry point for all three modes
+  nginx/               edge reverse proxy + load balancer (prod)
+  observability/       OTel Collector, Prometheus, Tempo, Loki, Grafana (dev and prod)
+docker-compose.yml       dev — web + api + db
+docker-compose.prod.yml  prod — edge + web + api replicas + db
+Makefile                 make <frontend|backend|all> <local|dev|prod>
 .env.docker.example      Compose values (ports, DB password, image tags, replicas)
 ```
 
@@ -32,38 +32,47 @@ Each app owns its own `docker/` and `.env*`; the root owns everything that spans
 
 ## Requirements
 
-- Node.js 22+, Go 1.25+
-- Docker Desktop (for modes 2 and 3)
+- Node.js 22+, Go 1.26+
+- Docker Desktop (for the dev and prod states)
 
 ## Setup
 
 ```bash
-cp .env.docker.example .env.docker
+make init
 ```
 
-`.env.docker` is not committed — it holds the database password, ports, and image tags.
+Creates the three gitignored env files from their `.example` templates and tells you which
+ones already existed. It never overwrites — one of them holds your database password.
+
+| Created | Read by |
+|---|---|
+| `.env.docker` | Docker Compose (ports, DB password, image tags, replicas) |
+| `apps/api/.env` | `make backend local` / `make backend dev` — personal overrides for host runs |
+| `apps/web/.env.local` | Vite, in every mode, on top of the committed `.env.<mode>` files |
+
+Adding a fourth is one line in `ENV_TEMPLATES` at the top of the `Makefile`.
 
 ---
 
-## Three run modes
+## Three states
 
 There are exactly three, and they are the same in every project of ours. This is not
-infrastructure tidiness — it is a working tool. Mock mode keeps each side moving when the
-other is down or unwritten; local mode is the only place the API contract and the SQL are
-really checked; production mode catches the class of bugs that exist only in a built
-artifact (inlined env vars, SPA fallback, `index.html` caching, a static binary that won't
-run, migrations against an empty database).
+infrastructure tidiness — it is a working tool. **local** keeps each side moving when the
+other is down or unwritten; **dev** is the only place the API contract and the SQL are
+really checked; **prod** catches the class of bugs that exist only in a built artifact
+(inlined env vars, SPA fallback, `index.html` caching, a base image whose Go is older than
+`go.mod` requires, migrations against an empty database).
 
 Run `make` with no arguments to list every target.
 
-### Mode 1 — mocks, no Docker
+### local — no Docker, no dependencies
 
 ```bash
-make mock-web
+make frontend local
 ```
 
 ```bash
-make mock-api
+make backend local
 ```
 
 The frontend serves itself from MSW handlers in `apps/web/src/mocks/`; the service uses
@@ -74,10 +83,10 @@ offline, and for predictable demos.
 **Rule: mocks change in the same commit as the code they mirror.** A drifted mock is worse
 than no mock, because it produces confident, wrong work.
 
-### Mode 2 — local, everything real
+### dev — everything real, in Docker
 
 ```bash
-make dev
+make all dev
 ```
 
 Compose starts Postgres, the Go service (live reload via `air`, migrations applied at
@@ -96,10 +105,10 @@ make down          # stop; make down-v also drops the database volume
 **If Docker file-watching is slow (common on macOS)**, run the containers you need and the
 app you're editing on the host — the URLs and the proxy are identical either way.
 
-### Mode 3 — production artifacts
+### prod — the real artifacts
 
 ```bash
-make prod
+make all prod
 ```
 
 Everything → http://localhost:8080.
@@ -126,11 +135,11 @@ first thing to go stale.
 Rescale the API and let the edge pick it up:
 
 ```bash
-make prod-scale n=4
+make scale n=4
 ```
 
 nginx resolves the `api` hostname **once at startup**, so new replicas are invisible until
-it restarts — that's what `prod-scale` does after scaling. The alternative (re-resolving via
+it restarts — that's what `scale` does after scaling. The alternative (re-resolving via
 `resolver` and a variable `proxy_pass`) would cost upstream keepalive, `least_conn` and
 passive health checks, which matter more here than automatic rescaling does.
 
@@ -142,7 +151,7 @@ Neither app image bakes environment values in at build time. The web entrypoint 
 promoted from staging to production without a rebuild:
 
 ```bash
-API_URL=https://api.staging.example.com make prod
+API_URL=https://api.staging.example.com make all prod
 ```
 
 ---
@@ -155,14 +164,20 @@ API_URL=https://api.staging.example.com make prod
 | `.env.docker.example` | yes | template for the above |
 | `apps/web/.env` | yes | frontend defaults shared by every mode |
 | `apps/web/.env.mock` `.env.development` `.env.production` | yes | per-mode frontend settings |
-| `apps/web/.env.local` | **no** | personal frontend overrides |
+| `apps/web/.env.local.example` | yes | template for the above |
+| `apps/web/.env.local` | **no** | personal frontend overrides, loaded by Vite in every mode |
 | `apps/api/.env.example` | yes | every variable the service understands |
-| `apps/api/.env.mock` | yes | `APP_MODE=mock`, no DSN |
-| `apps/api/.env` | **no** | personal service overrides |
+| `apps/api/.env` | **no** | personal service overrides for host runs |
 
 The two apps deliberately disagree about `.env`: Vite layers `.env.<mode>` on top of a
 committed `.env`, while the Go service reads the environment directly and keeps its
 committed template in `.env.example`. `.gitignore` encodes exactly this.
+
+The service never reads a file — it reads the environment, so configuration behaves
+identically inside and outside Docker. `apps/api/.env` reaches it because
+`apps/api/Makefile` includes and exports it for the `run-*` targets; in Docker, Compose does
+the same job explicitly. Without that include the file would sit there documenting
+overrides that silently never applied.
 
 ⚠️ Only `VITE_`-prefixed variables reach the browser, and they reach it in cleartext —
 visible in devtools. Never put a secret there. Anything that must stay secret lives behind
@@ -172,7 +187,7 @@ the service.
 
 ## Observability
 
-The telemetry stack runs in **both** mode 2 and mode 3 — always on, so the pipeline is
+The telemetry stack runs in **both** the dev and prod states — always on, so the pipeline is
 exercised daily rather than first tested during an incident. It costs roughly 1.5–2 GB of
 RAM.
 
@@ -230,16 +245,18 @@ repository tests tagged `integration` running against a real Postgres via testco
 
 | Symptom | Cause |
 |---|---|
-| `make dev` fails immediately | `.env.docker` was not copied |
+| `make all dev` fails immediately | `.env.docker` was not created — run `make init` |
+| `go mod download` fails with `go.mod requires go >= X (running go Y)` | the `golang:` base image in `apps/api/docker/Dockerfile*` is older than the `go` directive in `go.mod`. Note a `tool` dependency can raise that directive — `air` is why the floor is 1.26 |
+| `Ports are not available: … bind: address already in use` | something on the host holds the port. Usually a leftover from `make backend local`: `go run` compiles to a cache directory, so the process shows up as plain `api` and survives killing the `go run` parent. Find it with `lsof -nP -iTCP:8080 -sTCP:LISTEN`, or clear all of them with `pkill -f 'go-build.*/api'` |
 | Port 5173 is open but nothing loads | `server.host: true` missing in `vite.config.ts` — Vite listens on `127.0.0.1` inside the container |
 | `api` never becomes healthy | the service isn't answering `/healthz`, or migrations failed — check `make logs-api` |
 | Everything breaks after `npm i` on the host | rebuild: `docker compose --env-file .env.docker build --no-cache web` |
-| `/orders/42` 404s on reload in mode 3 | `try_files ... /index.html` missing from the nginx config |
+| `/orders/42` 404s on reload in prod | `try_files ... /index.html` missing from the nginx config |
 | Users see a stale version after deploy | `index.html` got cached — it must be served `no-cache` |
 | A request escapes to the network in mock mode | no MSW handler for it |
 | Service starts, then fails on the first request | config validated too late — it must fail at startup |
 | `edge` exits at startup | `nginx -t` failed — the reason is the first line of `make logs-edge` |
-| Traffic still hits only the old replicas after scaling | the edge resolved `api` at startup; use `make prod-scale n=<N>` |
+| Traffic still hits only the old replicas after scaling | the edge resolved `api` at startup; use `make scale n=<N>` |
 | 429 responses under normal use | `RATE_LIMIT_RPS` / `RATE_LIMIT_BURST` too low for the traffic shape |
 | Client IP is the edge's address in service logs | read `X-Forwarded-For` / `X-Real-IP`, not `RemoteAddr` |
 | No traces in Tempo | `OTEL_EXPORTER_OTLP_ENDPOINT` unset, collector down (`make logs-otel`), sample ratio 0, or the process exited without flushing |

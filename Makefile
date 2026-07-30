@@ -1,45 +1,166 @@
-COMPOSE := docker compose --env-file .env.docker
-VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
+# s-calc — one entry point for every way of running the system.
+#
+#     make <category> <state>
+#
+#     categories:  frontend   backend   all
+#     states:      local      dev       prod
+#
+#     make all dev           everything in Docker: Postgres, telemetry, both apps
+#     make backend local     Go service on the host, in-memory repositories
+#     make frontend prod     build the production web image
+#
+# Word order does not matter — `make dev all` is the same as `make all dev`.
+# Omitting the category means `all`; omitting the state is an error, because
+# there is no sensible default between "on my laptop" and "in Docker".
+
+SHELL := /bin/bash
+
+# Deliberately not spelled $(MAKE) at the call sites below: GNU make executes any
+# recipe line containing the literal $(MAKE) even under `make -n`, so a dry run
+# would really start the service. Going through another variable keeps recursion
+# working and keeps `make -n` honest.
+SUBMAKE := $(MAKE)
+
+COMPOSE      := docker compose --env-file .env.docker
+COMPOSE_PROD := $(COMPOSE) -f docker-compose.prod.yml
+VERSION      ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+COMMIT       ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
+
+CATEGORIES := frontend backend all
+STATES     := local dev prod
+
+CATEGORY := $(or $(firstword $(filter $(CATEGORIES),$(MAKECMDGOALS))),all)
+STATE    := $(firstword $(filter $(STATES),$(MAKECMDGOALS)))
+
+# A category with no state would otherwise succeed silently doing nothing.
+ifneq ($(filter $(CATEGORIES),$(MAKECMDGOALS)),)
+  ifeq ($(STATE),)
+    $(error missing state: try `make $(CATEGORY) dev`  — states are $(STATES))
+  endif
+endif
 
 .DEFAULT_GOAL := help
-.PHONY: help mock-web mock-api dev prod prod-scale db down down-v \
-        logs-web logs-api logs-edge logs-otel obs psql test lint
+.PHONY: $(CATEGORIES) $(STATES) help \
+        _frontend-local _backend-local _all-local \
+        _frontend-dev _backend-dev _all-dev \
+        _frontend-prod _backend-prod _all-prod \
+        init db down down-v logs-web logs-api logs-edge logs-otel obs psql \
+        scale test lint clean
 
-help: ## show this help
+# Files the repo needs but never commits, and the templates they come from.
+# Adding a new one here is all it takes for `make init` to pick it up.
+ENV_TEMPLATES := \
+	.env.docker.example:.env.docker \
+	apps/api/.env.example:apps/api/.env \
+	apps/web/.env.local.example:apps/web/.env.local
+
+help:
+	@echo ""
+	@echo "  make <category> <state>"
+	@echo ""
+	@echo "               frontend                  backend                     all"
+	@echo "  local        vite + MSW, no Docker     go run, in-memory repos     both, on the host"
+	@echo "  dev          web container + deps      api container + Postgres    everything in Docker"
+	@echo "  prod         build the web image       build the api image         full stack behind nginx"
+	@echo ""
+	@echo "  Examples:  make all dev      make backend local      make frontend prod"
+	@echo ""
+	@echo "  First time here:  make init"
+	@echo ""
+	@echo "  Utilities:"
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
-		awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
+		awk 'BEGIN{FS=":.*?## "}{printf "    \033[36m%-12s\033[0m %s\n", $$1, $$2}'
+	@echo ""
 
-## ---- MODE 1 — mocks, no Docker ----------------------------------------------
+# Category words are markers: they carry the scope, the state target does the work.
+$(CATEGORIES):
+	@:
 
-mock-web: ## frontend with MSW, no backend
-	cd apps/web && npm run dev:mock
+# Dispatch through a prerequisite rather than a recursive make call. CATEGORY is
+# known at parse time, so this needs no recursion — which keeps `make -n` showing
+# the command that would actually run.
+local: _$(CATEGORY)-local
+dev:   _$(CATEGORY)-dev
+prod:  _$(CATEGORY)-prod
 
-mock-api: ## Go service with in-memory repositories, no database
-	cd apps/api && $(MAKE) run-mock
+# ---- local: on the host, no Docker, no external dependencies ----------------
+# The fastest inner loop. The frontend answers itself from MSW handlers, the
+# service from in-memory repositories, so neither needs the other or a database.
 
-## ---- MODE 2 — local, real Postgres ------------------------------------------
+_frontend-local:
+	cd apps/web && npm run dev:local
 
-dev: ## web + api + db, HMR and live reload
+# Delegated rather than inlined, so "how the service runs on the host" is defined
+# once — and so apps/api/.env personal overrides apply here too.
+_backend-local:
+	$(MAKE) -C apps/api run-local
+
+_all-local:
+	@echo "→ web http://localhost:5173   api http://localhost:8080   (Ctrl-C stops both)"
+	@# SUBMAKE, not $$(MAKE): make executes a whole recipe line containing the
+	@# literal $$(MAKE) even under -n, and this line also starts the dev server.
+	@trap 'kill 0' INT TERM; \
+	( $(SUBMAKE) -C apps/api run-local 2>&1 | sed 's/^/[api] /' ) & \
+	( cd apps/web && npm run dev:local 2>&1 | sed 's/^/[web] /' ) & \
+	wait
+
+# ---- dev: in Docker, against real dependencies ------------------------------
+# Compose starts each service's dependencies on its own, so `make backend dev`
+# also brings up Postgres — that is the point of the state, not a side effect.
+
+_frontend-dev:
+	$(COMPOSE) up --build web
+
+_backend-dev:
+	$(COMPOSE) up --build api
+
+_all-dev:
+	@echo "→ web http://localhost:5173   api http://localhost:8080   grafana http://localhost:3000"
 	$(COMPOSE) up --build
 
-## ---- MODE 3 — production artifacts ------------------------------------------
+# ---- prod: the real artifacts -----------------------------------------------
+# A single app in the production topology is not runnable on its own: nginx
+# resolves both upstreams at startup and refuses to start without them. So for
+# one app, prod means "does the artifact build", and `all` runs the full stack.
 
-prod: ## built images behind the nginx edge, exactly what ships
-	VERSION=$(VERSION) COMMIT=$(COMMIT) \
-		$(COMPOSE) -f docker-compose.prod.yml up --build
+_frontend-prod:
+	$(COMPOSE_PROD) build web
+	@echo "✓ web image built — run the whole stack with: make all prod"
 
-prod-scale: ## make prod-scale n=3 — rescale API replicas and re-resolve at the edge
-	@test -n "$(n)" || (echo "usage: make prod-scale n=<replicas>"; exit 1)
-	$(COMPOSE) -f docker-compose.prod.yml up -d --scale api=$(n) --no-recreate api
-	# nginx resolved the api hostname at startup, so it must restart to see
-	# the new replicas.
-	$(COMPOSE) -f docker-compose.prod.yml restart edge
-	$(COMPOSE) -f docker-compose.prod.yml ps
+_backend-prod:
+	VERSION=$(VERSION) COMMIT=$(COMMIT) $(COMPOSE_PROD) build api
+	@echo "✓ api image built — run the whole stack with: make all prod"
 
-## ---- helpers ----------------------------------------------------------------
+_all-prod:
+	@echo "→ everything behind the edge: http://localhost:8080"
+	VERSION=$(VERSION) COMMIT=$(COMMIT) $(COMPOSE_PROD) up --build
 
-db: ## start Postgres only — then run an app on the host (cd apps/api && make run)
+# ---- utilities ---------------------------------------------------------------
+
+init: ## create the gitignored .env files from their .example templates
+	@created=0; kept=0; \
+	for pair in $(ENV_TEMPLATES); do \
+		src="$${pair%%:*}"; dst="$${pair##*:}"; \
+		if [ ! -f "$$src" ]; then \
+			echo "  ! template missing: $$src"; continue; \
+		fi; \
+		if [ -e "$$dst" ]; then \
+			echo "  · $$dst  — exists, left alone"; kept=$$((kept+1)); continue; \
+		fi; \
+		cp "$$src" "$$dst"; echo "  ✓ $$dst"; created=$$((created+1)); \
+	done; \
+	echo ""; \
+	echo "  $$created created, $$kept left alone."; \
+	echo "  init never overwrites: one of these holds your database password."; \
+	if grep -q '^DB_PASSWORD=change-me-locally$$' .env.docker 2>/dev/null; then \
+		echo ""; \
+		echo "  → .env.docker still has the placeholder DB_PASSWORD."; \
+		echo "    Fine on a laptop; change it anywhere it is reachable."; \
+	fi; \
+	echo ""; \
+	echo "  Next:  make all dev"
+
+db: ## start Postgres only, for running an app on the host against it
 	$(COMPOSE) up -d db
 
 down: ## stop containers, keep the database volume
@@ -48,34 +169,39 @@ down: ## stop containers, keep the database volume
 down-v: ## stop containers and DROP the database volume
 	$(COMPOSE) down -v
 
-logs-web:
+logs-web: ## follow frontend container logs
 	$(COMPOSE) logs -f web
 
-logs-api:
+logs-api: ## follow service logs
 	$(COMPOSE) logs -f api
 
-logs-edge: ## edge access/error log (mode 3)
-	$(COMPOSE) -f docker-compose.prod.yml logs -f edge
+logs-edge: ## follow nginx edge logs (prod)
+	$(COMPOSE_PROD) logs -f edge
 
-logs-otel: ## collector log — first place to look when telemetry is missing
+logs-otel: ## follow collector logs — first place to look when telemetry is missing
 	$(COMPOSE) logs -f otel-collector
 
-obs: ## open Grafana (dashboards are provisioned from infra/observability)
-	@echo "Grafana    http://localhost:3000"
-	@echo "Prometheus http://localhost:9090"
-	@echo "Tempo      http://localhost:3200"
-	@echo "Loki       http://localhost:3100"
+obs: ## open Grafana
+	@echo "Grafana http://localhost:3000   Prometheus :9090   Tempo :3200   Loki :3100"
 	@command -v open >/dev/null && open http://localhost:3000 || true
 
 psql: ## open psql in the running database
 	$(COMPOSE) exec db psql -U $${DB_USER} -d $${DB_NAME}
 
-## ---- quality ----------------------------------------------------------------
+scale: ## make scale n=4 — rescale API replicas and re-resolve at the edge
+	@test -n "$(n)" || (echo "usage: make scale n=<replicas>"; exit 1)
+	$(COMPOSE_PROD) up -d --scale api=$(n) --no-recreate api
+	@# nginx resolved the api hostname at startup, so it must restart to see them.
+	$(COMPOSE_PROD) restart edge
+	$(COMPOSE_PROD) ps
 
 test: ## run both test suites
+	$(SUBMAKE) -C apps/api test
 	cd apps/web && npm test -- --run
-	cd apps/api && $(MAKE) test
 
-lint:
+lint: ## lint both apps
+	$(SUBMAKE) -C apps/api lint
 	cd apps/web && npm run lint
-	cd apps/api && $(MAKE) lint
+
+clean: ## remove build output from both apps
+	rm -rf apps/web/dist apps/api/bin apps/api/.tmp

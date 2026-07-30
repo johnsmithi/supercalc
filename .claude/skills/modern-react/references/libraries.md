@@ -29,7 +29,7 @@ npx msw init public/ --save
 **Vite** — CRA is discontinued; Vite is the default for SPAs. Use Next.js instead only
 when SSR, SEO, or RSC actually matter; for an authenticated internal app it's overhead.
 
-**React Router 7 (data mode)** — loaders, actions, nested layouts, and a migration path
+**React Router (data mode, v7+)** — loaders, actions, nested layouts, and a migration path
 to framework mode/RSC later without changing routing library.
 
 **TanStack Query** — caching, deduplication, retries, invalidation, background refetch.
@@ -68,7 +68,11 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [
-      react({ babel: { plugins: [['babel-plugin-react-compiler', {}]] } }),
+      react(),
+      // Since @vitejs/plugin-react 6 (Vite 8, rolldown) the React Compiler is a
+      // separate babel plugin; the old react({ babel: { plugins: [...] } })
+      // option is gone. Needs @rolldown/plugin-babel + @babel/core installed.
+      babel({ presets: [reactCompilerPreset()] }),
       tailwindcss(),
     ],
     resolve: { alias: { '@': path.resolve(__dirname, './src') } },
@@ -100,7 +104,6 @@ no environment-specific absolute URLs in the code.
     "noUnusedLocals": true,
     "verbatimModuleSyntax": true,
     "jsx": "react-jsx",
-    "baseUrl": ".",
     "paths": { "@/*": ["./src/*"] }
   }
 }
@@ -121,7 +124,10 @@ export default ts.config(
   js.configs.recommended,
   ...ts.configs.recommendedTypeChecked,
   react.configs.flat.recommended,
-  reactHooks.configs.recommended,   // v6: includes React Compiler diagnostics
+  // The plugin still ships eslintrc-shaped configs at the top level; the flat
+  // ones live under configs.flat. Picking the wrong one fails with
+  // "plugins must be an object".
+  reactHooks.configs.flat['recommended-latest'],   // includes React Compiler diagnostics
   {
     settings: { react: { version: 'detect' } },
     rules: {

@@ -41,7 +41,20 @@ async function bootstrap() {
 bootstrap();
 ```
 
-The dynamic import matters — it keeps MSW and every fixture out of the production bundle.
+The dynamic import is necessary but **not sufficient** to keep MSW out of the production
+bundle. Rolldown (Vite 8) emits the imported module as a chunk even when the call site is
+dead code, so ~420 kB of MSW lands in `dist` unreferenced. Two things fix it: gate on
+`import.meta.env.DEV` (a literal `false` in production, so the call site is statically
+removable), and alias the module to a stub outside mock mode:
+
+```ts
+resolve: {
+  alias: {
+    ...(mode === 'mock' ? {} : { '@/mocks/browser': '/src/mocks/browser.noop.ts' }),
+    '@': path.resolve(import.meta.dirname, './src'),   // less specific alias comes last
+  },
+},
+```
 
 ```ts
 // src/mocks/handlers/orders.ts

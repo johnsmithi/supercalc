@@ -134,10 +134,22 @@ func Setup(ctx context.Context, cfg Config) (*Providers, func(context.Context) e
 }
 ```
 
-`OTLPEndpoint == ""` returning no-op providers is what keeps **mock mode** (`make mock-api`)
-runnable with no collector: instrumentation calls still compile and execute, they just go
-nowhere. Guarding every call site with `if tracer != nil` instead would be noise in every
-file forever.
+`OTLPEndpoint == ""` returning no-op providers is what keeps the mocked run mode runnable
+with no collector: instrumentation calls still compile and execute, they just go nowhere.
+Guarding every call site with `if tracer != nil` instead would be noise in every file
+forever.
+
+**Pin the semconv import to the version the SDK's own `resource.Default()` uses.**
+`resource.Merge` refuses to combine resources with different Schema URLs and fails at
+startup with `conflicting Schema URL`. After any otel upgrade:
+
+```bash
+grep -r 'semconv/v' $(go list -m -f '{{.Dir}}' go.opentelemetry.io/otel/sdk)/resource
+```
+
+Cover it with a test that calls `Setup` with a non-empty endpoint — the exporters connect
+lazily, so no collector is needed. Without one, every test passes on the no-op path while
+the real startup path is broken, and the failure surfaces in a container instead.
 
 ## Logging: stdout *and* OTLP, with trace context
 

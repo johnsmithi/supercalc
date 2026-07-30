@@ -202,8 +202,8 @@ If that switch appears anywhere else, a layer has learned something it shouldn't
 
 | | Mock | Local | Prod |
 |---|---|---|---|
-| Command | `make mock-api` | `make dev` | `make prod` |
-| `APP_MODE` | `mock` | `local` | `production` |
+| Command | `make backend local` | `make all dev` | `make all prod` |
+| `APP_MODE` | `local` | `dev` | `prod` |
 | Repositories | `adapter/inmem` | `adapter/postgres` | `adapter/postgres` |
 | Database | none | Postgres in Compose | Postgres in Compose / managed |
 | Migrations | skipped | at startup | at startup |
@@ -218,7 +218,7 @@ only in a real build: a missing env var, CGO accidentally enabled so the binary 
 a static image, migrations failing against an empty database, an image with no CA
 certificates.
 
-### Mode 1 — mock
+### local — no Docker
 
 Not a mocking framework: a second implementation of the same ports, selected by one branch
 in `main`. That's the concrete payoff of declaring ports in `usecase`.
@@ -231,7 +231,7 @@ and testable.
 **Rule: a port change updates both implementations in the same commit.** The compiler
 enforces signature parity; behavior parity is on you.
 
-### Mode 2 — local with real Postgres
+### dev — real Postgres in Docker
 
 Compose starts Postgres and the service; the service applies migrations at startup and
 `air` rebuilds on file change. Source is bind-mounted; the Go module and build caches are
@@ -246,18 +246,18 @@ When Docker file-watching is slow on macOS: `make db` at the root, then
 
 Commands are split deliberately: the root `Makefile` owns anything spanning containers
 (`dev`, `prod`, `db`, `logs-*`, `psql`), and `apps/api/Makefile` owns the service itself
-(`run`, `run-mock`, `generate`, `test`, `migrate-create`). Root targets that address one app
-are named for it — `mock-api`, `logs-api`.
+(`run-local`, `run-dev`, `generate`, `test`, `migrate-create`). Root targets name the app they address —
+`make backend local`, `make logs-api`.
 
-### Mode 3 — production
+### prod — the real artifacts
 
-Multi-stage build: `golang:1.25-alpine` compiles a static binary, `distroless/static` runs
+Multi-stage build: `golang:1.26-alpine` compiles a static binary, `distroless/static` runs
 it as non-root. No shell, no package manager, no source.
 
 The service is **not published to the host**. It runs as N replicas behind the nginx edge
 (`infra/nginx`), which load-balances across them with `least_conn`, applies rate limiting,
 and forwards `X-Request-ID`. Only the edge binds a port — the same shape as a deployment
-behind an ingress. Rescale with `make prod-scale n=<N>`; nginx resolves the `api` hostname
+behind an ingress. Rescale with `make scale n=<N>`; nginx resolves the `api` hostname
 once at startup, so that target restarts it afterwards.
 
 Every replica runs migrations at startup, which is safe: golang-migrate takes a Postgres
@@ -288,7 +288,7 @@ deployment reports every missing variable at once instead of one per restart.
 if cfg.AppMode != ModeMock {
 	cfg.DatabaseURL = os.Getenv("DATABASE_URL")
 	if cfg.DatabaseURL == "" {
-		errs = append(errs, errors.New("DATABASE_URL is required unless APP_MODE=mock"))
+		errs = append(errs, errors.New("DATABASE_URL is required unless APP_MODE=local"))
 	}
 }
 ```
@@ -302,7 +302,7 @@ healthy.
 | File | Committed | Purpose |
 |---|---|---|
 | `.env.example` | yes | every supported variable, documented |
-| `.env.mock` | yes | `APP_MODE=mock`, no DSN |
+
 | `.env.docker.example` | yes | template for Compose values |
 | `.env.docker` | **no** | real DB password, image tags, ports |
 | `.env` | **no** | personal local overrides |

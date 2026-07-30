@@ -45,7 +45,7 @@ gets stated in the pull request — not a drift.
 |---|---|---|
 | Build tool | **Vite** | SSR/SEO/RSC needed → Next.js (App Router) |
 | Language | **TypeScript** (strict) | — |
-| Routing | **React Router 7** (data mode) | on Next.js — its own router |
+| Routing | **React Router** (data mode, v7+) | on Next.js — its own router |
 | Server state | **TanStack Query** | — |
 | Client state | `useState` → URL → Context → **Zustand** | large legacy codebase already on Redux |
 | Forms | **react-hook-form** + **zod** | single trivial field → plain state |
@@ -55,7 +55,7 @@ gets stated in the pull request — not a drift.
 | Mocking | **MSW** | — |
 | Unit / integration | **Vitest** + Testing Library | — |
 | E2E | **Playwright** | — |
-| Lint / format | **ESLint flat config** + `eslint-plugin-react-hooks` v6, **Prettier** | monorepo speed → Biome |
+| Lint / format | **ESLint flat config** + `eslint-plugin-react-hooks` v7+, **Prettier** | monorepo speed → Biome |
 | Long lists | `@tanstack/react-virtual` | — |
 | Dates | `date-fns` | — |
 
@@ -84,14 +84,22 @@ upgrade, audit, and eventually remove.
 `vite.config.ts` — the proxy is what lets every mode use the same relative `/api` base:
 
 ```ts
+import react, { reactCompilerPreset } from '@vitejs/plugin-react';
+import babel from '@rolldown/plugin-babel';
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   return {
     plugins: [
-      react({ babel: { plugins: [['babel-plugin-react-compiler', {}]] } }),
+      react(),
+      // Since @vitejs/plugin-react 6 (Vite 8, rolldown) the React Compiler is a
+      // separate babel plugin. The older `react({ babel: { plugins: [...] } })`
+      // option no longer exists — needs @rolldown/plugin-babel, @babel/core and
+      // babel-plugin-react-compiler installed.
+      babel({ presets: [reactCompilerPreset()] }),
       tailwindcss(),
     ],
-    resolve: { alias: { '@': path.resolve(__dirname, './src') } },
+    resolve: { alias: { '@': path.resolve(import.meta.dirname, './src') } },
     server: {
       host: true,        // required, or Vite is unreachable from Docker
       port: 5173,
@@ -105,11 +113,16 @@ export default defineConfig(({ mode }) => {
 ```
 
 `tsconfig.json` — `strict`, plus `noUncheckedIndexedAccess`, which catches the single most
-common runtime crash in React code: `items[0].name` on an empty array.
+common runtime crash in React code: `items[0].name` on an empty array. No `baseUrl`:
+TypeScript 6 deprecates it, and with `moduleResolution: "bundler"` the `paths` entries
+already resolve relative to the config file.
 
-`eslint.config.js` — flat config with `reactHooks.configs.recommended` (v6 includes React
-Compiler diagnostics; a bail-out usually means real render-phase mutation, not just a
-missed optimization) and a `no-restricted-imports` rule blocking `@/features/*/*`.
+`eslint.config.js` — flat config with `reactHooks.configs.flat['recommended-latest']` and a
+`no-restricted-imports` rule blocking `@/features/*/*`. The plugin still ships
+eslintrc-shaped configs at the top level (`reactHooks.configs.recommended`); picking those
+in a flat config fails with "plugins must be an object". The React Compiler diagnostics
+come with these rules — a bail-out usually means real render-phase mutation, not just a
+missed optimization.
 
 ---
 
@@ -224,7 +237,7 @@ Vite scripts (`dev`, `dev:mock`, `build`) live in `apps/web/package.json`.
 
 | | Mock | Local | Prod |
 |---|---|---|---|
-| Command | `make mock-web` | `make dev` | `make prod` |
+| Command | `make frontend local` | `make all dev` | `make all prod` |
 | Vite mode | `mock` | `development` | `production` |
 | Backend | MSW service worker | real `api` + DB in Compose | real `api` behind the nginx edge |
 | HMR | yes | yes (bind mount) | no |
@@ -239,23 +252,40 @@ exist only in a real build: env inlined at build time, base-path mistakes, a mis
 fallback so deep links 404, chunk-splitting regressions, CSP failures. Those are invisible
 in dev and expensive in production.
 
-### Mode 1 — mock
+### local — no Docker
 
 `.env.mock` sets `VITE_API_MODE=mock`. The worker starts before React renders, behind a
-dynamic import so MSW and fixtures stay out of the production bundle:
+dynamic import — see below for why that alone is not enough to keep MSW out of `dist`:
 
 ```ts
+// isMockMode = import.meta.env.DEV && import.meta.env.VITE_API_MODE === 'mock'
 async function bootstrap() {
-  if (import.meta.env.VITE_API_MODE === 'mock') {
-    const { worker } = await import('./mocks/browser');
+  if (isMockMode) {
+    const { worker } = await import('@/mocks/browser');
     await worker.start({ onUnhandledRequest: 'warn' });
   }
   createRoot(document.getElementById('root')!).render(
     <StrictMode><Providers><RouterProvider router={router} /></Providers></StrictMode>,
   );
 }
-bootstrap();
+void bootstrap();
 ```
+
+The dynamic import is necessary but **not sufficient**. Rolldown emits the imported module
+as a chunk even when the call site is dead code, so MSW (~420 kB) lands in `dist`
+unreferenced — served to anyone who guesses the URL, and carried in every image. Keeping it
+out for real takes a resolve alias that swaps the module for a stub outside mock mode:
+
+```ts
+resolve: {
+  alias: {
+    ...(mode === 'mock' ? {} : { '@/mocks/browser': '/src/mocks/browser.noop.ts' }),
+    '@': path.resolve(import.meta.dirname, './src'),   // the less specific alias comes last
+  },
+},
+```
+
+Measured on this repo: 445 modules → 212, `dist` 3.5 MB → 2.2 MB.
 
 ```ts
 // src/mocks/handlers/orders.ts
@@ -280,7 +310,7 @@ without asking backend to break something.
 **Rule: a change to `features/*/api.ts` and its MSW handler ship in the same commit.** A
 drifted mock is worse than no mock, because it produces confident, wrong work.
 
-### Mode 2 — local with a real backend
+### dev — with the real backend
 
 Compose starts the database, the `api` service, and the frontend dev server. `./src` is
 bind-mounted, so HMR still works. Vite proxies `/api` to `http://api:8080` over the Compose
@@ -298,7 +328,7 @@ Vite on the host — same URLs, same proxy, faster reloads. `apps/web/.env.devel
 `API_PROXY_TARGET` at `localhost:8080` for exactly this case; Compose overrides it to
 `http://api:8080`.
 
-### Mode 3 — production
+### prod — the real artifacts
 
 Multi-stage build: Node compiles, nginx serves. The final image has no Node, no
 `node_modules`, no source.
@@ -375,7 +405,7 @@ secrets, ever. Anything that must stay secret lives behind the backend.
 - run: docker build -f docker/Dockerfile -t app:${{ github.sha }} .
 ```
 
-E2E runs against mode 3 with a seeded backend — testing the artifact about to ship, not a
+E2E runs against the prod state with a seeded backend — testing the artifact about to ship, not a
 dev server that behaves differently.
 
 ---

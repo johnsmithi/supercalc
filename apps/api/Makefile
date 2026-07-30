@@ -4,19 +4,29 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 
+# Personal overrides for host runs, created by `make init` at the repo root.
+#
+# The service itself never reads a file — it reads the environment, so config
+# stays identical in Docker and out of it. This include is what puts .env INTO
+# the environment for the run-* targets below; in Docker, compose does the same
+# job explicitly. Without it the file would sit there documenting overrides that
+# silently never applied.
+-include .env
+export
+
 .DEFAULT_GOAL := help
-.PHONY: help run-mock run build generate test test-integration lint fmt tidy \
+.PHONY: help run-local run-dev build generate test test-integration lint fmt tidy \
         migrate-create migrate-down
 
 help: ## show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
 		awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
 
-run-mock: ## MODE 1 — in-memory repositories, no database, no Docker
-	APP_MODE=mock go run ./cmd/api
-
-run: ## run on the host against the Dockerised database
+run-local: ## in-memory repositories, no database, no Docker
 	APP_MODE=local go run ./cmd/api
+
+run-dev: ## run on the host against the Dockerised database
+	APP_MODE=dev go run ./cmd/api
 
 build: ## build the binary locally
 	CGO_ENABLED=0 go build -trimpath \

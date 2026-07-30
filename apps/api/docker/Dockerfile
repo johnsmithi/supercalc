@@ -3,7 +3,7 @@
 # very little attack surface.
 
 # ---------- build ----------
-FROM golang:1.25-alpine AS build
+FROM golang:1.26-alpine AS build
 WORKDIR /src
 
 # Cached layer: dependencies change far less often than code.
@@ -32,7 +32,7 @@ COPY --from=build /out/api /api
 USER nonroot:nonroot
 EXPOSE 8080
 
-ENV APP_MODE=production \
+ENV APP_MODE=prod \
     HTTP_ADDR=:8080 \
     LOG_LEVEL=info
 
