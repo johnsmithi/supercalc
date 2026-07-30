@@ -1,0 +1,52 @@
+# MODE 3 — production artifact, run locally exactly as it ships.
+#
+#   cp .env.docker.example .env.docker
+#   make prod
+#
+# API: http://localhost:8080 — the distroless image, config from env, no reload.
+#
+# Unlike a frontend bundle, nothing is baked in at build time: Go reads env at
+# startup, so one image serves every environment. What this mode verifies is that
+# the service FAILS LOUDLY when required config is missing, instead of starting
+# up broken and erroring on the first request.
+
+name: ${PROJECT_NAME:-svc}-prod
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        VERSION: ${VERSION:-local}
+        COMMIT: ${COMMIT:-unknown}
+    image: ${API_IMAGE:-svc-api:local}
+    ports:
+      - "${PROD_PORT:-8080}:8080"
+    environment:
+      APP_MODE: production
+      HTTP_ADDR: ":8080"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: postgres://${DB_USER}:${DB_PASSWORD}@db:5432/${DB_NAME}?sslmode=disable
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  db-data:

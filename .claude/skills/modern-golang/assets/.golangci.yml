@@ -1,0 +1,49 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  enable:
+    # correctness
+    - errcheck        # unchecked error returns
+    - govet
+    - staticcheck
+    - errorlint       # == instead of errors.Is, %v instead of %w — silently breaks callers
+    - nilerr          # returning nil when err != nil
+    - bodyclose       # leaked HTTP response bodies
+    - rowserrcheck    # missing rows.Err()
+    - sqlclosecheck
+    - contextcheck    # a dropped context means a request that cannot be cancelled
+    - noctx           # HTTP requests built without a context
+    - gosec
+    # style / maintainability
+    - revive
+    - unconvert
+    - unparam
+    - misspell
+
+  settings:
+    errcheck:
+      check-type-assertions: true
+    revive:
+      rules:
+        - name: exported
+          disabled: true          # not every exported symbol needs a comment
+        - name: context-as-argument
+        - name: error-return
+        - name: error-naming
+        - name: unreachable-code
+
+  exclusions:
+    rules:
+      # Tests may ignore errors and use weak randomness.
+      - path: _test\.go
+        linters: [gosec, errcheck, unparam]
+      # Generated code is not ours to lint.
+      - path: (sqlcgen|gen)\.go
+        linters: [revive, staticcheck, unparam, gosec]
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

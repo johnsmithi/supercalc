@@ -1,0 +1,96 @@
+# MODE 2 — local development: both apps against a real Postgres.
+#
+#   cp .env.docker.example .env.docker
+#   make dev
+#
+# web: http://localhost:5173 (Vite, HMR)   api: http://localhost:8080   db: 5432
+#
+# Vite proxies /api to http://api:8080 over the compose network, so the browser
+# stays on a single origin and CORS never comes up.
+
+name: ${PROJECT_NAME:-s-calc}
+
+# Collector, Prometheus, Tempo, Loki, Grafana. Always on, so the telemetry path
+# is exercised every day rather than first tested during an incident.
+include:
+  - infra/observability/compose.yaml
+
+services:
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: docker/Dockerfile.dev
+    ports:
+      - "${WEB_PORT:-5173}:5173"
+    volumes:
+      # Bind-mount only what changes. Mounting the whole app would also shadow
+      # node_modules with the host's (wrong-platform) binaries.
+      - ./apps/web/src:/app/src
+      - ./apps/web/public:/app/public
+      - ./apps/web/index.html:/app/index.html
+      - ./apps/web/vite.config.ts:/app/vite.config.ts
+      - ./apps/web/tsconfig.json:/app/tsconfig.json
+      - /app/node_modules
+    environment:
+      VITE_API_MODE: real
+      VITE_API_URL: /api
+      API_PROXY_TARGET: http://api:8080
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: docker/Dockerfile.dev
+    ports:
+      - "${API_PORT:-8080}:8080"
+    volumes:
+      - ./apps/api:/app
+      # Named volumes so the container's caches survive restarts.
+      - go-mod:/go/pkg/mod
+      - go-build:/root/.cache/go-build
+    environment:
+      APP_MODE: local
+      HTTP_ADDR: ":8080"
+      LOG_LEVEL: debug
+      DATABASE_URL: postgres://${DB_USER}:${DB_PASSWORD}@db:5432/${DB_NAME}?sslmode=disable
+      OTEL_SERVICE_NAME: s-calc-api
+      OTEL_EXPORTER_OTLP_ENDPOINT: otel-collector:4317
+      OTEL_TRACE_SAMPLE_RATIO: "1.0"   # locally, every trace — that is the point
+    # No depends_on for otel-collector on purpose: telemetry export is
+    # best-effort, and a dead collector must degrade observability, never
+    # availability.
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  go-mod:
+  go-build:

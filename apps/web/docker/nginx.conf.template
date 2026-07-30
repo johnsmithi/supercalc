@@ -1,0 +1,52 @@
+server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # ---- compression -------------------------------------------------------
+    gzip on;
+    gzip_vary on;
+    gzip_min_length 1024;
+    gzip_types text/plain text/css application/javascript application/json
+               image/svg+xml application/wasm;
+
+    include /etc/nginx/security-headers.conf;
+
+    # ---- liveness probe ----------------------------------------------------
+    location = /healthz {
+        access_log off;
+        add_header Content-Type text/plain;
+        return 200 "ok\n";
+    }
+
+    # ---- runtime config: must never be cached ------------------------------
+    location = /config.js {
+        include /etc/nginx/security-headers.conf;
+        add_header Cache-Control "no-store" always;
+    }
+
+    # ---- hashed assets: cache forever --------------------------------------
+    location /assets/ {
+        include /etc/nginx/security-headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        try_files $uri =404;
+    }
+
+    # ---- no API proxy here -------------------------------------------------
+    # This container serves static files only. /api is routed by the edge proxy
+    # (infra/nginx), which is also where load balancing across API replicas and
+    # rate limiting live. Defining /api in two places would mean two sources of
+    # truth for routing — the first thing to go stale.
+
+    # ---- index.html: never cached, or users get pinned to a stale build ----
+    location = /index.html {
+        include /etc/nginx/security-headers.conf;
+        add_header Cache-Control "no-cache" always;
+    }
+
+    # ---- SPA fallback: without this, reloading /orders/42 returns 404 ------
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

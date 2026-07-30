@@ -1,0 +1,81 @@
+groups:
+  - name: slo
+    interval: 30s
+    rules:
+      # Burn-rate alerting against a 99.9% availability target (0.1% budget).
+      # A fixed threshold fires on a 5-second blip and stays silent through a
+      # slow bleed; burn rate asks instead how fast the month's budget is going.
+      #
+      # 14.4x over 1h ⇒ budget exhausted in ~2 days. Wake someone.
+      - alert: ErrorBudgetFastBurn
+        expr: |
+          (
+            sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[1h]))
+            /
+            sum(rate(http_server_request_duration_seconds_count[1h]))
+          ) > (14.4 * 0.001)
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: "Error budget burning ~14x faster than sustainable"
+          runbook: "See the observability skill, references/runbook.md"
+
+      # 6x over 6h ⇒ exhausted in ~5 days. Degradation nobody noticed. Ticket.
+      - alert: ErrorBudgetSlowBurn
+        expr: |
+          (
+            sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[6h]))
+            /
+            sum(rate(http_server_request_duration_seconds_count[6h]))
+          ) > (6 * 0.001)
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Slow error-budget burn — degradation without a spike"
+
+  - name: symptoms
+    interval: 30s
+    rules:
+      - alert: LatencyP99Degraded
+        expr: |
+          histogram_quantile(0.99,
+            sum by (le, http_route) (rate(http_server_request_duration_seconds_bucket[5m]))
+          ) > 2
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "p99 above 2s on {{ $labels.http_route }}"
+
+      # Requests queuing for a connection. Invisible on every database metric:
+      # they are waiting before they ever reach Postgres.
+      - alert: DBPoolSaturated
+        expr: rate(db_client_connections_wait_count_total[5m]) > 0
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Requests are waiting for a database connection"
+
+      - alert: TelemetryPipelineDown
+        expr: up{job="otel-collector"} == 0
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: "OTel collector is not being scraped — flying blind"
+
+  - name: business
+    interval: 60s
+    rules:
+      # RED can be entirely green while the product does nothing. This is the
+      # alert that catches a deploy which broke the contract, not the service.
+      - alert: NoOrdersCreated
+        expr: sum(rate(scalc_domain_events_total{event_name="order.created"}[15m])) == 0
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "No orders created for 15 minutes"

@@ -1,0 +1,16 @@
+node_modules
+dist
+coverage
+playwright-report
+test-results
+
+# personal / secret env — never commit
+.env.local
+.env.*.local
+.env.docker
+
+*.log
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+.idea

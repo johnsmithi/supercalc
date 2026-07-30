@@ -1,0 +1,77 @@
+# MODE 2 — local development against a REAL backend.
+#
+#   cp .env.docker.example .env.docker
+#   npm run docker:dev
+#
+# Frontend: http://localhost:5173 (HMR, sources bind-mounted from the host)
+# Vite proxies /api -> http://backend:8080 over the compose network, so the
+# browser stays on a single origin and CORS never comes up.
+
+name: ${PROJECT_NAME:-app}
+
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.dev
+    ports:
+      - "${FRONTEND_PORT:-5173}:5173"
+    volumes:
+      # Bind-mount only what changes. Mounting the whole project would also
+      # shadow node_modules with the host's (wrong-platform) binaries.
+      - ./src:/app/src
+      - ./public:/app/public
+      - ./index.html:/app/index.html
+      - ./vite.config.ts:/app/vite.config.ts
+      - ./tsconfig.json:/app/tsconfig.json
+      - /app/node_modules
+    environment:
+      VITE_API_MODE: real
+      VITE_API_URL: /api
+      API_PROXY_TARGET: http://backend:8080
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  backend:
+    # Point this at your own backend: either a published image...
+    image: ${BACKEND_IMAGE:-ghcr.io/example/backend:latest}
+    # ...or a local build:
+    # build:
+    #   context: ../backend
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+    environment:
+      DATABASE_URL: postgres://${DB_USER}:${DB_PASSWORD}@db:5432/${DB_NAME}
+      APP_ENV: local
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  db-data:

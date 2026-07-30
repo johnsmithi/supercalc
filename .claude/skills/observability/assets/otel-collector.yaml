@@ -1,0 +1,94 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  # First in every pipeline: under memory pressure the collector must shed
+  # telemetry rather than OOM and take the whole pipeline down with it.
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 75
+    spike_limit_percentage: 20
+
+  batch:
+    timeout: 5s
+    send_batch_size: 512
+
+  resourcedetection:
+    detectors: [env, system]
+    override: false
+
+  # Backstop only. The primary control is not putting PII into telemetry —
+  # this catches what slipped through, without waiting for a deploy.
+  attributes/redact:
+    actions:
+      - key: user.email
+        action: delete
+      - key: http.request.header.authorization
+        action: delete
+
+exporters:
+  # Scraped by Prometheus. enable_open_metrics is required for exemplars to
+  # survive this hop — without it the graphs look fine and the trace links vanish.
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    enable_open_metrics: true
+    resource_to_telemetry_conversion:
+      enabled: true
+
+  otlp/tempo:
+    endpoint: tempo:4317
+    tls:
+      insecure: true
+
+  # Loki 3.x ingests OTLP natively at /otlp — no promtail, no log shipper.
+  otlphttp/loki:
+    endpoint: http://loki:3100/otlp
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+service:
+  extensions: [health_check]
+  telemetry:
+    logs:
+      level: info
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, resourcedetection, attributes/redact, batch]
+      exporters: [otlp/tempo]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, resourcedetection, batch]
+      exporters: [prometheus]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, resourcedetection, attributes/redact, batch]
+      exporters: [otlphttp/loki]
+
+# ---------------------------------------------------------------------------
+# PRODUCTION: add tail sampling to the traces pipeline. It needs to buffer spans
+# until a trace is complete, which is why it is off locally.
+#
+# processors:
+#   tail_sampling:
+#     decision_wait: 10s          # must exceed p99, or slow traces are judged early
+#     policies:
+#       - name: errors
+#         type: status_code
+#         status_code: { status_codes: [ERROR] }
+#       - name: slow
+#         type: latency
+#         latency: { threshold_ms: 1000 }
+#       - name: baseline
+#         type: probabilistic
+#         probabilistic: { sampling_percentage: 5 }
+#
+# Then: traces.processors: [memory_limiter, resourcedetection, tail_sampling, batch]
+# ---------------------------------------------------------------------------

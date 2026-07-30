@@ -1,0 +1,62 @@
+server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # ---- compression -------------------------------------------------------
+    gzip on;
+    gzip_vary on;
+    gzip_min_length 1024;
+    gzip_types text/plain text/css application/javascript application/json
+               image/svg+xml application/wasm;
+
+    include /etc/nginx/security-headers.conf;
+
+    # ---- liveness probe ----------------------------------------------------
+    location = /healthz {
+        access_log off;
+        add_header Content-Type text/plain;
+        return 200 "ok\n";
+    }
+
+    # ---- runtime config: must never be cached ------------------------------
+    location = /config.js {
+        include /etc/nginx/security-headers.conf;
+        add_header Cache-Control "no-store" always;
+    }
+
+    # ---- hashed assets: cache forever --------------------------------------
+    location /assets/ {
+        include /etc/nginx/security-headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        try_files $uri =404;
+    }
+
+    # ---- API proxy ---------------------------------------------------------
+    # Keeps the browser on a single origin, so API_URL can stay "/api" and CORS
+    # never enters the picture. Remove this block if the API lives on its own
+    # public domain, and set API_URL to that absolute URL instead.
+    location /api/ {
+        proxy_pass ${API_UPSTREAM}/;
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade           $http_upgrade;
+        proxy_set_header Connection        "upgrade";
+        proxy_read_timeout 60s;
+    }
+
+    # ---- index.html: never cached, or users get pinned to a stale build ----
+    location = /index.html {
+        include /etc/nginx/security-headers.conf;
+        add_header Cache-Control "no-cache" always;
+    }
+
+    # ---- SPA fallback: without this, reloading /orders/42 returns 404 ------
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

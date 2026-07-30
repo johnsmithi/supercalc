@@ -1,0 +1,12 @@
+.git
+.github
+.tmp
+bin
+*.log
+.env
+.env.docker
+.idea
+.vscode
+README.md
+BACKEND-GOLANG.md
+docker-compose*.yml

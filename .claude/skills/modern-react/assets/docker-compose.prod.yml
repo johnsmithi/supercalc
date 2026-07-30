@@ -1,0 +1,65 @@
+# MODE 3 — production artifact, run locally exactly as it ships.
+#
+#   cp .env.docker.example .env.docker
+#   npm run docker:prod
+#
+# Frontend: http://localhost:8080 — the real built bundle behind nginx.
+# No HMR, no sources in the image, no Node in the runtime layer.
+#
+# API_URL / APP_ENV / SENTRY_DSN are read at CONTAINER START (docker/entrypoint.sh
+# renders /config.js from them), not baked in at build time. That is what lets the
+# same image be promoted from staging to production unchanged.
+
+name: ${PROJECT_NAME:-app}-prod
+
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: ${FRONTEND_IMAGE:-app-frontend:local}
+    ports:
+      - "${PROD_PORT:-8080}:80"
+    environment:
+      API_URL: ${API_URL:-/api}
+      APP_ENV: ${APP_ENV:-production}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      API_UPSTREAM: http://backend:8080
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  backend:
+    image: ${BACKEND_IMAGE:-ghcr.io/example/backend:latest}
+    environment:
+      DATABASE_URL: postgres://${DB_USER}:${DB_PASSWORD}@db:5432/${DB_NAME}
+      APP_ENV: production
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  db-data:

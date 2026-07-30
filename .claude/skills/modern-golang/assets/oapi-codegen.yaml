@@ -1,0 +1,11 @@
+package: api
+output: internal/adapter/http/api/gen.go
+
+generate:
+  models: true
+  std-http-server: true   # stdlib net/http server interface — requires oapi-codegen v2.4+
+  strict-server: true     # typed request/response structs: a missed response shape won't compile
+  embedded-spec: true     # lets the service serve its own /openapi.yaml
+
+output-options:
+  skip-prune: true

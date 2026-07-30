@@ -1,0 +1,25 @@
+# dependencies / build output
+node_modules
+apps/web/dist
+apps/api/bin
+apps/api/.tmp
+coverage
+playwright-report
+test-results
+
+# secrets — never commit
+.env.docker
+apps/web/.env.local
+apps/web/.env.*.local
+apps/api/.env
+
+# NOTE: the two apps disagree on what `.env` means, on purpose.
+# apps/web/.env is a committed file of shared defaults (Vite layers .env.<mode>
+# on top of it). apps/api/.env is a personal override file — the Go service reads
+# the environment directly, and its committed template is .env.example.
+
+*.log
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+.idea

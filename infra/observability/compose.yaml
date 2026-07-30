@@ -1,0 +1,100 @@
+# Observability stack, pulled into both docker-compose.yml (mode 2) and
+# docker-compose.prod.yml (mode 3) via the top-level `include:` element.
+#
+#   Grafana     http://localhost:3000   (anonymous admin — LOCAL ONLY)
+#   Prometheus  http://localhost:9090
+#   Tempo       http://localhost:3200
+#   Loki        http://localhost:3100
+#   Collector   otel-collector:4317 (OTLP/gRPC, internal)
+#
+# Ports are bound to 127.0.0.1: none of this is authenticated, and none of it
+# should ever be reachable from outside the machine.
+#
+# Cost is roughly 1.5–2 GB of RAM. That is the deliberate price of having
+# telemetry always on — telemetry you only enable during an incident is
+# telemetry you have never tested.
+
+services:
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.115.1
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    expose:
+      - "4317"   # OTLP gRPC — services send here
+      - "8889"   # Prometheus scrape target
+    ports:
+      - "127.0.0.1:4318:4318"   # OTLP HTTP, handy for curl-ing a test span
+    depends_on:
+      - tempo
+      - loki
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+      - --web.enable-lifecycle
+      # Without this flag exemplars are dropped on ingest and the click-through
+      # from a latency graph to a trace silently does not exist.
+      - --enable-feature=exemplar-storage
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    restart: unless-stopped
+
+  tempo:
+    image: grafana/tempo:2.7.0
+    command: ["-config.file=/etc/tempo.yaml"]
+    # The image runs as uid 10001, but a fresh named volume is owned by root,
+    # so Tempo cannot write its WAL. Running as root is a local-only shortcut;
+    # in production the storage backend is object storage and this goes away.
+    user: "0"
+    volumes:
+      - ./tempo.yaml:/etc/tempo.yaml:ro
+      - tempo-data:/var/tempo
+    ports:
+      - "127.0.0.1:3200:3200"
+    restart: unless-stopped
+
+  loki:
+    image: grafana/loki:3.3.2
+    command: ["-config.file=/etc/loki/config.yaml"]
+    user: "0"   # same reason as Tempo
+    volumes:
+      - ./loki.yaml:/etc/loki/config.yaml:ro
+      - loki-data:/loki
+    ports:
+      - "127.0.0.1:3100:3100"
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    environment:
+      # LOCAL ONLY. Never run with anonymous admin anywhere reachable.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_FEATURE_TOGGLES_ENABLE: traceToMetrics
+      GF_USERS_DEFAULT_THEME: dark
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - prometheus
+      - tempo
+      - loki
+    restart: unless-stopped
+
+volumes:
+  prometheus-data:
+  tempo-data:
+  loki-data:
+  grafana-data:
