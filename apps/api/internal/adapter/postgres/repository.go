@@ -9,13 +9,11 @@ package postgres
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/s-calc/api/internal/domain"
+	"github.com/supercalc/api/internal/domain"
 )
 
 type Repository struct{ pool *pgxpool.Pool }
@@ -84,23 +82,4 @@ func (r *Repository) History(ctx context.Context, sessionID string, limit int) (
 		return nil, fmt.Errorf("iterate history: %w", err)
 	}
 	return out, nil
-}
-
-// SessionByID is not on the port yet — kept as the one place that translates
-// pgx.ErrNoRows into a domain error, so the pattern is visible for the next
-// query that needs it.
-func (r *Repository) SessionByID(ctx context.Context, id string) (*domain.Session, error) {
-	const q = `SELECT id, created_at, last_seen_at, user_agent FROM sessions WHERE id = $1`
-
-	var s domain.Session
-	err := r.pool.QueryRow(ctx, q, id).Scan(&s.ID, &s.CreatedAt, &s.LastSeenAt, &s.UserAgent)
-	if errors.Is(err, pgx.ErrNoRows) {
-		// Translating the driver error here is what lets every layer above stay
-		// driver-agnostic.
-		return nil, fmt.Errorf("session %s: %w", id, domain.ErrNotFound)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("get session %s: %w", id, err)
-	}
-	return &s, nil
 }

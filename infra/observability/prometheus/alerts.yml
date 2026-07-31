@@ -73,7 +73,7 @@ groups:
       # RED can be entirely green while the product does nothing. This is the
       # alert that catches a deploy which broke the contract, not the service.
       - alert: NoOrdersCreated
-        expr: sum(rate(scalc_domain_events_total{event_name="order.created"}[15m])) == 0
+        expr: sum(rate(supercalc_domain_events_total{event_name="order.created"}[15m])) == 0
         for: 15m
         labels:
           severity: ticket

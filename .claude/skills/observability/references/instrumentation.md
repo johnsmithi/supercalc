@@ -418,7 +418,7 @@ func (s *Service) Cancel(ctx context.Context, id string) (*domain.Order, error) 
 
 ```go
 obs, shutdownObs, err := observability.Setup(ctx, observability.Config{
-	ServiceName:  "s-calc-api",
+	ServiceName:  "supercalc-api",
 	Version:      version,
 	Environment:  string(cfg.AppMode),
 	OTLPEndpoint: cfg.OTLPEndpoint,
@@ -437,7 +437,7 @@ defer func() {
 	}
 }()
 
-log := observability.NewLogger(cfg.LogLevel, obs.Logs, "s-calc-api")
+log := observability.NewLogger(cfg.LogLevel, obs.Logs, "supercalc-api")
 slog.SetDefault(log)
 ```
 

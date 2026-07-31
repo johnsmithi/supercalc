@@ -10,7 +10,7 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 
-	"github.com/s-calc/api/internal/domain"
+	"github.com/supercalc/api/internal/domain"
 )
 
 const maxBodyBytes = 1 << 20 // 1 MiB

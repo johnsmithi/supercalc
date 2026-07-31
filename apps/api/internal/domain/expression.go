@@ -7,11 +7,12 @@ import (
 	"unicode"
 )
 
-// Operator runes the parser understands beyond the ASCII four.
+// Operator runes the parser understands beyond the ASCII four. Unexported:
+// nothing outside the parser has any use for them.
 const (
-	RunePower   = '^'
-	RuneRoot    = '√'
-	RunePercent = '%'
+	runePower   = '^'
+	runeRoot    = '√'
+	runePercent = '%'
 )
 
 // Evaluate computes an arithmetic expression.
@@ -228,7 +229,7 @@ func (p *parser) parsePower() (operand, error) {
 	}
 
 	c, ok := p.peek()
-	if !ok || c != RunePower {
+	if !ok || c != runePower {
 		return base, nil
 	}
 	p.pos++
@@ -249,7 +250,7 @@ func (p *parser) parsePostfix() (operand, error) {
 	}
 	for {
 		c, ok := p.peek()
-		if !ok || c != RunePercent {
+		if !ok || c != runePercent {
 			return v, nil
 		}
 		p.pos++
@@ -263,7 +264,7 @@ func (p *parser) parsePrimary() (operand, error) {
 		return operand{}, ErrMalformed
 	}
 
-	if c == RuneRoot {
+	if c == runeRoot {
 		p.pos++
 		// Recursing into parsePrimary, not parseFactor: √ grabs the smallest
 		// thing that follows, so √4*9 is (√4)*9. It still nests — √√16 is 2.

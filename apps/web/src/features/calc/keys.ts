@@ -16,8 +16,8 @@ export type CalcKey = {
   command?: 'clear' | 'backspace' | 'equals' | 'sqrt';
   /** physical keyboard keys that trigger it (KeyboardEvent.key values) */
   keyboard: string[];
-  /** visual grouping */
-  tone?: 'digit' | 'operator' | 'command' | 'accent';
+  /** visual grouping; digits carry none — they are the base keycap */
+  tone?: 'operator' | 'command' | 'accent';
   ariaLabel?: string;
 };
 
@@ -37,25 +37,25 @@ export const KEYS: CalcKey[] = [
   // meaning for anyone who needs it spelled out.
   { area: 'sqt', label: '√', command: 'sqrt', keyboard: ['r', 'R'], tone: 'operator', ariaLabel: 'Square root of the whole expression' },
 
-  { area: 'n7', label: '7', insert: '7', keyboard: ['7'], tone: 'digit' },
-  { area: 'n8', label: '8', insert: '8', keyboard: ['8'], tone: 'digit' },
-  { area: 'n9', label: '9', insert: '9', keyboard: ['9'], tone: 'digit' },
+  { area: 'n7', label: '7', insert: '7', keyboard: ['7'] },
+  { area: 'n8', label: '8', insert: '8', keyboard: ['8'] },
+  { area: 'n9', label: '9', insert: '9', keyboard: ['9'] },
   { area: 'div', label: '÷', insert: '/', keyboard: ['/'], tone: 'operator', ariaLabel: 'Divide' },
   { area: 'mul', label: '×', insert: '*', keyboard: ['*', 'x'], tone: 'operator', ariaLabel: 'Multiply' },
   { area: 'pow', label: 'xʸ', insert: '^', keyboard: ['^'], tone: 'operator', ariaLabel: 'Exponentiation' },
 
-  { area: 'n4', label: '4', insert: '4', keyboard: ['4'], tone: 'digit' },
-  { area: 'n5', label: '5', insert: '5', keyboard: ['5'], tone: 'digit' },
-  { area: 'n6', label: '6', insert: '6', keyboard: ['6'], tone: 'digit' },
+  { area: 'n4', label: '4', insert: '4', keyboard: ['4'] },
+  { area: 'n5', label: '5', insert: '5', keyboard: ['5'] },
+  { area: 'n6', label: '6', insert: '6', keyboard: ['6'] },
   { area: 'sub', label: '−', insert: '-', keyboard: ['-'], tone: 'operator', ariaLabel: 'Subtract' },
   { area: 'add', label: '+', insert: '+', keyboard: ['+'], tone: 'operator', ariaLabel: 'Add' },
   { area: 'eq', label: '=', command: 'equals', keyboard: ['Enter', '='], tone: 'accent', ariaLabel: 'Equals' },
 
-  { area: 'n1', label: '1', insert: '1', keyboard: ['1'], tone: 'digit' },
-  { area: 'n2', label: '2', insert: '2', keyboard: ['2'], tone: 'digit' },
-  { area: 'n3', label: '3', insert: '3', keyboard: ['3'], tone: 'digit' },
-  { area: 'n0', label: '0', insert: '0', keyboard: ['0'], tone: 'digit' },
-  { area: 'dot', label: '.', insert: '.', keyboard: ['.', ','], tone: 'digit' },
+  { area: 'n1', label: '1', insert: '1', keyboard: ['1'] },
+  { area: 'n2', label: '2', insert: '2', keyboard: ['2'] },
+  { area: 'n3', label: '3', insert: '3', keyboard: ['3'] },
+  { area: 'n0', label: '0', insert: '0', keyboard: ['0'] },
+  { area: 'dot', label: '.', insert: '.', keyboard: ['.', ','] },
 ];
 
 /** Lookup from a physical key to the calculator key it drives. */

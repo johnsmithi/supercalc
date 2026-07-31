@@ -117,7 +117,7 @@ exhaustion — requests queue before ever reaching Postgres, and no database met
 ### Naming
 
 Dotted OTel namespaces, base units (seconds, bytes — never `_ms` in the name), product
-prefix for domain metrics (`scalc.order.cancelled`), counters named for the thing counted
+prefix for domain metrics (`supercalc.order.cancelled`), counters named for the thing counted
 rather than the act. The Prometheus exporter converts dots to underscores and appends
 `_total`/`_seconds`, so `http.server.request.duration` is queried as
 `http_server_request_duration_seconds`. OTel names in code, Prometheus names in queries.

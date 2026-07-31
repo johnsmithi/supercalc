@@ -1,4 +1,4 @@
-module github.com/s-calc/api
+module github.com/supercalc/api
 
 go 1.26.0
 

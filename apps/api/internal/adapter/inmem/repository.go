@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/s-calc/api/internal/domain"
+	"github.com/supercalc/api/internal/domain"
 )
 
 type Repository struct {

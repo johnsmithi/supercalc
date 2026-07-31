@@ -53,9 +53,9 @@ non-standard name means writing every one of those yourself.
 
 - Dotted namespaces: `http.server.request.duration`, `db.client.operation.duration`
 - Base units, no suffix in the name: seconds and bytes, not `_ms` or `_kb`
-- Domain metrics get a product prefix: `scalc.order.cancelled`
-- Counters name the thing counted, not the act: `scalc.order.cancelled`, not
-  `scalc_cancel_calls_total`
+- Domain metrics get a product prefix: `supercalc.order.cancelled`
+- Counters name the thing counted, not the act: `supercalc.order.cancelled`, not
+  `supercalc_cancel_calls_total`
 
 The Prometheus exporter converts dots to underscores and appends `_total`/`_seconds` — so
 `http.server.request.duration` is queried as `http_server_request_duration_seconds`. Write

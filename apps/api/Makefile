@@ -15,7 +15,7 @@ COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 export
 
 .DEFAULT_GOAL := help
-.PHONY: help run-local run-dev build generate test test-integration lint fmt tidy \
+.PHONY: help run-local run-dev build test test-integration lint fmt tidy \
         migrate-create migrate-down
 
 help: ## show this help
@@ -32,10 +32,6 @@ build: ## build the binary locally
 	CGO_ENABLED=0 go build -trimpath \
 		-ldflags="-s -w -X main.version=$(VERSION) -X main.commit=$(COMMIT)" \
 		-o ./bin/api ./cmd/api
-
-generate: ## regenerate sqlc and oapi-codegen output
-	go tool sqlc generate
-	go tool oapi-codegen -config oapi-codegen.yaml api/openapi.yaml
 
 test: ## unit tests — no Docker, no network
 	go test -race -count=1 ./...

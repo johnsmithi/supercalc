@@ -1,4 +1,4 @@
-const STORAGE_KEY = 's-calc.session_id';
+const STORAGE_KEY = 'supercalc.session_id';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

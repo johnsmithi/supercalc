@@ -1,4 +1,4 @@
-// Command api is the s-calc HTTP service.
+// Command api is the SuperCalc HTTP service.
 //
 // This file is the only place that knows about every layer: it reads config,
 // builds the dependencies for the selected run mode, and wires them together.
@@ -17,17 +17,17 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	httpapi "github.com/s-calc/api/internal/adapter/http"
-	"github.com/s-calc/api/internal/adapter/inmem"
-	pgadapter "github.com/s-calc/api/internal/adapter/postgres"
-	"github.com/s-calc/api/internal/infra/config"
-	"github.com/s-calc/api/internal/infra/migrate"
-	"github.com/s-calc/api/internal/infra/observability"
-	pginfra "github.com/s-calc/api/internal/infra/postgres"
-	"github.com/s-calc/api/internal/usecase/calc"
+	httpapi "github.com/supercalc/api/internal/adapter/http"
+	"github.com/supercalc/api/internal/adapter/inmem"
+	pgadapter "github.com/supercalc/api/internal/adapter/postgres"
+	"github.com/supercalc/api/internal/infra/config"
+	"github.com/supercalc/api/internal/infra/migrate"
+	"github.com/supercalc/api/internal/infra/observability"
+	pginfra "github.com/supercalc/api/internal/infra/postgres"
+	"github.com/supercalc/api/internal/usecase/calc"
 )
 
-const serviceName = "s-calc-api"
+const serviceName = "supercalc-api"
 
 // Set via -ldflags at build time; reported by /healthz so you can tell what is
 // actually deployed.

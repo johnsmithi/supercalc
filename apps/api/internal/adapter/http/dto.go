@@ -7,7 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/s-calc/api/internal/domain"
+	"github.com/supercalc/api/internal/domain"
 )
 
 // FieldError is one validation failure, shaped for the response body.

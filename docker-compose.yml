@@ -8,7 +8,7 @@
 # Vite proxies /api to http://api:8080 over the compose network, so the browser
 # stays on a single origin and CORS never comes up.
 
-name: ${PROJECT_NAME:-s-calc}
+name: ${PROJECT_NAME:-supercalc}
 
 # Collector, Prometheus, Tempo, Loki, Grafana. Always on, so the telemetry path
 # is exercised every day rather than first tested during an incident.
@@ -56,7 +56,7 @@ services:
       HTTP_ADDR: ":8080"
       LOG_LEVEL: debug
       DATABASE_URL: postgres://${DB_USER}:${DB_PASSWORD}@db:5432/${DB_NAME}?sslmode=disable
-      OTEL_SERVICE_NAME: s-calc-api
+      OTEL_SERVICE_NAME: supercalc-api
       OTEL_EXPORTER_OTLP_ENDPOINT: otel-collector:4317
       OTEL_TRACE_SAMPLE_RATIO: "1.0"   # locally, every trace — that is the point
     # No depends_on for otel-collector on purpose: telemetry export is

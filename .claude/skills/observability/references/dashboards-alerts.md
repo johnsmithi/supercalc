@@ -50,7 +50,7 @@ histogram_quantile(0.99,
 rate(db_client_connections_wait_count_total[5m])
 
 # a business event flatlining
-sum(rate(scalc_domain_events_total{event_name="order.created"}[15m]))
+sum(rate(supercalc_domain_events_total{event_name="order.created"}[15m]))
 ```
 
 ## Alert on symptoms, not causes
@@ -124,7 +124,7 @@ in 2 days" and "in 5 days" respectively, for a 30-day window.
         labels: { severity: page }
 
       - alert: NoOrdersCreated
-        expr: sum(rate(scalc_domain_events_total{event_name="order.created"}[15m])) == 0
+        expr: sum(rate(supercalc_domain_events_total{event_name="order.created"}[15m])) == 0
         for: 15m
         annotations:
           summary: "No orders created in 15 minutes — check before assuming it is traffic"

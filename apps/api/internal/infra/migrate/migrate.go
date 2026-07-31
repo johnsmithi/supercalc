@@ -10,7 +10,7 @@ import (
 	_ "github.com/golang-migrate/migrate/v4/database/postgres"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
 
-	"github.com/s-calc/api/migrations"
+	"github.com/supercalc/api/migrations"
 )
 
 // Up applies all pending migrations.

@@ -5,7 +5,7 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 
-	"github.com/s-calc/api/internal/domain"
+	"github.com/supercalc/api/internal/domain"
 )
 
 // Ports are declared here, by the code that calls them — both the

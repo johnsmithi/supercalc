@@ -17,7 +17,7 @@
 # renders /config.js from container env at startup, and Go reads env directly.
 # The same images are promoted from staging to production without a rebuild.
 
-name: ${PROJECT_NAME:-s-calc}-prod
+name: ${PROJECT_NAME:-supercalc}-prod
 
 include:
   - infra/observability/compose.yaml
@@ -26,7 +26,7 @@ services:
   edge:
     build:
       context: ./infra/nginx
-    image: ${EDGE_IMAGE:-s-calc-edge:local}
+    image: ${EDGE_IMAGE:-supercalc-edge:local}
     ports:
       - "${EDGE_PORT:-8080}:80"
     environment:
@@ -45,7 +45,7 @@ services:
     build:
       context: ./apps/web
       dockerfile: docker/Dockerfile
-    image: ${WEB_IMAGE:-s-calc-web:local}
+    image: ${WEB_IMAGE:-supercalc-web:local}
     environment:
       API_URL: ${API_URL:-/api}
       APP_ENV: ${APP_ENV:-production}
@@ -59,7 +59,7 @@ services:
       args:
         VERSION: ${VERSION:-local}
         COMMIT: ${COMMIT:-unknown}
-    image: ${API_IMAGE:-s-calc-api:local}
+    image: ${API_IMAGE:-supercalc-api:local}
     # No published ports: replicas would collide on the host, and the API is
     # meant to be reachable only through the edge.
     deploy:
@@ -69,7 +69,7 @@ services:
       HTTP_ADDR: ":8080"
       LOG_LEVEL: ${LOG_LEVEL:-info}
       DATABASE_URL: postgres://${DB_USER}:${DB_PASSWORD}@db:5432/${DB_NAME}?sslmode=disable
-      OTEL_SERVICE_NAME: s-calc-api
+      OTEL_SERVICE_NAME: supercalc-api
       OTEL_EXPORTER_OTLP_ENDPOINT: otel-collector:4317
       # Head sampling; keep every error and slow trace via tail sampling in the
       # collector (see the commented block in otel-collector.yaml).

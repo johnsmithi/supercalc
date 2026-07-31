@@ -1,8 +1,8 @@
 {
-  "uid": "s-calc-overview",
-  "title": "s-calc — overview",
+  "uid": "supercalc-overview",
+  "title": "SuperCalc — overview",
   "description": "The landing dashboard: is it up, is it working, is anyone using it, and what is it spending time on. Latency panels have exemplars enabled — click a diamond to jump to the trace behind that spike. Logs at the bottom come from the same service via Loki.",
-  "tags": ["s-calc", "overview"],
+  "tags": ["supercalc", "overview"],
   "timezone": "browser",
   "schemaVersion": 39,
   "version": 1,
@@ -175,7 +175,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (event_name) (rate(scalc_domain_events_total[5m]))",
+          "expr": "sum by (event_name) (rate(supercalc_domain_events_total[5m]))",
           "legendFormat": "{{event_name}}"
         }
       ]
@@ -192,12 +192,12 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(increase(scalc_domain_events_total{event_name=\"session.started\"}[1h]))",
+          "expr": "sum(increase(supercalc_domain_events_total{event_name=\"session.started\"}[1h]))",
           "legendFormat": "sessions"
         },
         {
           "refId": "B",
-          "expr": "sum(increase(scalc_domain_events_total{event_name=\"calculation.created\"}[1h]))",
+          "expr": "sum(increase(supercalc_domain_events_total{event_name=\"calculation.created\"}[1h]))",
           "legendFormat": "calculations"
         }
       ]
@@ -265,7 +265,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "{service_name=\"s-calc-api\"}",
+          "expr": "{service_name=\"supercalc-api\"}",
           "queryType": "range"
         }
       ]

@@ -9,7 +9,7 @@ import (
 
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
-	"github.com/s-calc/api/internal/infra/observability"
+	"github.com/supercalc/api/internal/infra/observability"
 )
 
 type RouterConfig struct {

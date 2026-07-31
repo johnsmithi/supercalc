@@ -3,7 +3,7 @@ package inmem
 import (
 	"time"
 
-	"github.com/s-calc/api/internal/domain"
+	"github.com/supercalc/api/internal/domain"
 )
 
 // DemoSessionID is the session mock mode pretends is already in progress, so

@@ -18,7 +18,7 @@ type Events struct {
 }
 
 func NewEvents(m metric.Meter, log *slog.Logger) (*Events, error) {
-	counter, err := m.Int64Counter("scalc.domain.events",
+	counter, err := m.Int64Counter("supercalc.domain.events",
 		metric.WithDescription("Domain events, by event.name."))
 	if err != nil {
 		return nil, err

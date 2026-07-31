@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/s-calc/api/internal/infra/observability"
+	"github.com/supercalc/api/internal/infra/observability"
 )
 
 // Setup with an endpoint set must build the resource successfully.
@@ -22,7 +22,7 @@ func TestSetup_BuildsResourceWithExportEnabled(t *testing.T) {
 	ctx := t.Context()
 
 	providers, shutdown, err := observability.Setup(ctx, observability.Config{
-		ServiceName:  "s-calc-api",
+		ServiceName:  "supercalc-api",
 		Version:      "test",
 		Environment:  "local",
 		OTLPEndpoint: "127.0.0.1:4317",
@@ -50,7 +50,7 @@ func TestSetup_BuildsResourceWithExportEnabled(t *testing.T) {
 // The no-op path is what keeps `make backend local` runnable with no collector.
 func TestSetup_NoEndpointYieldsNoopProviders(t *testing.T) {
 	providers, shutdown, err := observability.Setup(t.Context(), observability.Config{
-		ServiceName: "s-calc-api",
+		ServiceName: "supercalc-api",
 	})
 	if err != nil {
 		t.Fatalf("Setup without endpoint: %v", err)

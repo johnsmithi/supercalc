@@ -12,10 +12,10 @@ import (
 
 	"github.com/google/uuid"
 
-	httpapi "github.com/s-calc/api/internal/adapter/http"
-	"github.com/s-calc/api/internal/adapter/inmem"
-	"github.com/s-calc/api/internal/infra/observability"
-	"github.com/s-calc/api/internal/usecase/calc"
+	httpapi "github.com/supercalc/api/internal/adapter/http"
+	"github.com/supercalc/api/internal/adapter/inmem"
+	"github.com/supercalc/api/internal/infra/observability"
+	"github.com/supercalc/api/internal/usecase/calc"
 )
 
 // newTestServer builds the real router over in-memory repositories — the same

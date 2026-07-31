@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/s-calc/api/internal/domain"
+	"github.com/supercalc/api/internal/domain"
 )
 
 func TestEvaluate(t *testing.T) {

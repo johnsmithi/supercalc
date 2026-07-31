@@ -1,4 +1,4 @@
-# s-calc — one entry point for every way of running the system.
+# SuperCalc — one entry point for every way of running the system.
 #
 #     make <category> <state>
 #
@@ -44,7 +44,7 @@ endif
         _frontend-local _backend-local _all-local \
         _frontend-dev _backend-dev _all-dev \
         _frontend-prod _backend-prod _all-prod \
-        init db down down-v logs-web logs-api logs-edge logs-otel obs psql \
+        init require-env db down down-v logs-web logs-api logs-edge logs-otel obs psql \
         scale test lint clean
 
 # Files the repo needs but never commits, and the templates they come from.
@@ -83,6 +83,20 @@ local: _$(CATEGORY)-local
 dev:   _$(CATEGORY)-dev
 prod:  _$(CATEGORY)-prod
 
+# Every Docker target depends on this. Compose's own message for a missing
+# --env-file does not mention the command that creates the file, so fail earlier
+# with the fix in the error.
+require-env:
+	@test -f .env.docker || { \
+		echo ""; \
+		echo "  .env.docker is missing — Docker targets read ports, the database"; \
+		echo "  password and image tags from it."; \
+		echo ""; \
+		echo "      make init"; \
+		echo ""; \
+		exit 1; \
+	}
+
 # ---- local: on the host, no Docker, no external dependencies ----------------
 # The fastest inner loop. The frontend answers itself from MSW handlers, the
 # service from in-memory repositories, so neither needs the other or a database.
@@ -108,13 +122,13 @@ _all-local:
 # Compose starts each service's dependencies on its own, so `make backend dev`
 # also brings up Postgres — that is the point of the state, not a side effect.
 
-_frontend-dev:
+_frontend-dev: require-env
 	$(COMPOSE) up --build web
 
-_backend-dev:
+_backend-dev: require-env
 	$(COMPOSE) up --build api
 
-_all-dev:
+_all-dev: require-env
 	@echo "→ web http://localhost:5173   api http://localhost:8080   grafana http://localhost:3000"
 	$(COMPOSE) up --build
 
@@ -123,15 +137,15 @@ _all-dev:
 # resolves both upstreams at startup and refuses to start without them. So for
 # one app, prod means "does the artifact build", and `all` runs the full stack.
 
-_frontend-prod:
+_frontend-prod: require-env
 	$(COMPOSE_PROD) build web
 	@echo "✓ web image built — run the whole stack with: make all prod"
 
-_backend-prod:
+_backend-prod: require-env
 	VERSION=$(VERSION) COMMIT=$(COMMIT) $(COMPOSE_PROD) build api
 	@echo "✓ api image built — run the whole stack with: make all prod"
 
-_all-prod:
+_all-prod: require-env
 	@echo "→ everything behind the edge: http://localhost:8080"
 	VERSION=$(VERSION) COMMIT=$(COMMIT) $(COMPOSE_PROD) up --build
 
@@ -160,35 +174,35 @@ init: ## create the gitignored .env files from their .example templates
 	echo ""; \
 	echo "  Next:  make all dev"
 
-db: ## start Postgres only, for running an app on the host against it
+db: require-env ## start Postgres only, for running an app on the host against it
 	$(COMPOSE) up -d db
 
-down: ## stop containers, keep the database volume
+down: require-env ## stop containers, keep the database volume
 	$(COMPOSE) down
 
-down-v: ## stop containers and DROP the database volume
+down-v: require-env ## stop containers and DROP the database volume
 	$(COMPOSE) down -v
 
-logs-web: ## follow frontend container logs
+logs-web: require-env ## follow frontend container logs
 	$(COMPOSE) logs -f web
 
-logs-api: ## follow service logs
+logs-api: require-env ## follow service logs
 	$(COMPOSE) logs -f api
 
-logs-edge: ## follow nginx edge logs (prod)
+logs-edge: require-env ## follow nginx edge logs (prod)
 	$(COMPOSE_PROD) logs -f edge
 
-logs-otel: ## follow collector logs — first place to look when telemetry is missing
+logs-otel: require-env ## follow collector logs — first place to look when telemetry is missing
 	$(COMPOSE) logs -f otel-collector
 
 obs: ## open Grafana
 	@echo "Grafana http://localhost:3000   Prometheus :9090   Tempo :3200   Loki :3100"
 	@command -v open >/dev/null && open http://localhost:3000 || true
 
-psql: ## open psql in the running database
+psql: require-env ## open psql in the running database
 	$(COMPOSE) exec db psql -U $${DB_USER} -d $${DB_NAME}
 
-scale: ## make scale n=4 — rescale API replicas and re-resolve at the edge
+scale: require-env ## make scale n=4 — rescale API replicas and re-resolve at the edge
 	@test -n "$(n)" || (echo "usage: make scale n=<replicas>"; exit 1)
 	$(COMPOSE_PROD) up -d --scale api=$(n) --no-recreate api
 	@# nginx resolved the api hostname at startup, so it must restart to see them.
