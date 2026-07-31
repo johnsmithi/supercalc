@@ -8,7 +8,95 @@ the whole point — it makes the system a real end-to-end slice rather than a wi
 
 ---
 
-## 1. Prerequisites
+## 1. Architecture
+
+A browser sends an expression, a Go service parses and evaluates it, Postgres remembers it,
+and an nginx edge spreads the traffic across API replicas. Nothing is computed in the
+browser — that is the design, not an omission, and it is what makes this a system rather
+than a widget.
+
+```mermaid
+flowchart LR
+  browser["Browser<br/>React 19 · TypeScript"]
+
+  subgraph stack["Docker network — only the edge publishes a port"]
+    direction LR
+    edge["nginx edge<br/>reverse proxy · least_conn<br/>rate limit · request id"]
+    web["web<br/>static bundle<br/>behind nginx"]
+    api1["api · replica 1<br/>Go"]
+    api2["api · replica 2<br/>Go"]
+    db[("Postgres<br/>sessions<br/>calculations")]
+  end
+
+  subgraph obs["Telemetry — always on"]
+    direction LR
+    otel["OTel Collector"]
+    store["Prometheus · Tempo · Loki"]
+    graf["Grafana"]
+  end
+
+  browser -->|"/"| edge
+  browser -->|"/api/*"| edge
+  edge --> web
+  edge -->|balances| api1
+  edge -->|balances| api2
+  api1 --> db
+  api2 --> db
+  api1 -. OTLP .-> otel
+  api2 -. OTLP .-> otel
+  otel --> store --> graf
+```
+
+| Piece | What it does | Why it is there |
+|---|---|---|
+| **web** | serves the built bundle | no Node in the image — static files and nothing else |
+| **edge** | routes `/` and `/api/*`, balances replicas, rate limits, stamps `X-Request-ID` | cross-cutting concerns in exactly one place, and the only component with a published port |
+| **api** | parses, evaluates, persists | the single implementation of the arithmetic |
+| **db** | sessions and their calculations | history has to survive a reload |
+| **telemetry** | traces, metrics, logs, correlated | so a bad graph leads to the request that caused it |
+
+### What happens when you press `=`
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as Browser
+    participant E as nginx edge
+    participant A as api replica
+    participant D as Postgres
+
+    B->>E: POST /api/calc {"expression": "550-90%"}<br/>X-Session-ID
+    E->>A: least_conn picks the freer replica
+    A->>A: parse and evaluate — domain layer
+    A->>D: upsert session, insert calculation
+    D-->>A: created_at
+    A-->>E: 201 {"result": 55}<br/>X-Served-By: replica id
+    E-->>B: 201
+```
+
+The session id travels on every request. Whichever side sees a request first creates it —
+the browser from `localStorage`, or the server when the header is absent — and both keep it
+afterwards. It groups history; it is not authentication.
+
+### Inside the service
+
+One-way dependencies, so the arithmetic never learns that HTTP or Postgres exist:
+
+```mermaid
+flowchart RL
+  http["adapter/http<br/>DTO ↔ domain<br/>error → status code"] --> uc
+  pg["adapter/postgres<br/>SQL, row ↔ domain"] --> uc
+  mem["adapter/inmem<br/>the same ports, in memory"] --> uc
+  uc["usecase/calc<br/>orchestration, ports"] --> dom["domain<br/>parser, entities, errors"]
+```
+
+`adapter/inmem` is the reason the `local` state needs nothing: it implements the same ports
+as Postgres, and `main` picks between them with one `switch`. That is also what makes the
+service's tests fast — they run against the real router over in-memory repositories.
+
+---
+
+## 2. Prerequisites
 
 | | |
 |---|---|
@@ -19,7 +107,7 @@ the whole point — it makes the system a real end-to-end slice rather than a wi
 Nothing else to install: linters, code generators and the live-reloader come from
 `go.mod` and `package.json`.
 
-## 2. First run
+## 3. First run
 
 ```bash
 make init
@@ -45,7 +133,7 @@ npm --prefix apps/web ci
 cd apps/api && go mod download
 ```
 
-## 3. Run it
+## 4. Run it
 
 ```bash
 make
@@ -79,12 +167,24 @@ server, and the whole telemetry stack. Then open:
 
 ---
 
-## 4. Which state, and when
+## 5. Which state, and when
 
 ### `local` — nothing but your laptop
 
+Both at once, in one terminal, with prefixed output and a single Ctrl-C:
+
 ```bash
 make all local
+```
+
+Or one at a time, in separate terminals:
+
+```bash
+make frontend local     # Vite on http://localhost:5173, answering from MSW
+```
+
+```bash
+make backend local      # the Go service on http://localhost:8080
 ```
 
 Neither side needs the other, a database, or a network. The frontend answers itself from
@@ -110,6 +210,17 @@ The only state where the API contract and the SQL are actually exercised. Vite p
 `/api` to the service inside the Compose network, so the browser stays on one origin and
 CORS never comes up.
 
+One side at a time works here too — Compose starts each service's dependencies itself, so
+`make backend dev` also brings up Postgres:
+
+```bash
+make frontend dev
+```
+
+```bash
+make backend dev
+```
+
 ```bash
 make logs-api      # follow the service log
 make psql          # a psql shell in the running database
@@ -129,14 +240,7 @@ make db && cd apps/api && make run-dev
 make all prod
 ```
 
-Everything behind the edge proxy at http://localhost:8080.
-
-```
-browser → edge (nginx)
-            ├── /      → web   (static bundle, nginx)
-            └── /api/  → api   (Go, N replicas, least_conn balanced)
-                           └──→ db (postgres, internal only)
-```
+Everything behind the edge proxy at http://localhost:8080 — the topology in [Architecture](#1-architecture).
 
 **Only the edge publishes a port** — web, api and db are reachable on the Compose network
 only, the same shape as a deployment behind an ingress. The images are the real ones: a
@@ -185,7 +289,7 @@ API_URL=https://api.staging.example.com make all prod
 
 ---
 
-## 5. Using the calculator
+## 6. Using the calculator
 
 Click the keys or type on a real keyboard: digits, `+ - * /`, `(` `)`, `^`, `%`,
 `r` for √, `Enter` for `=`, `Backspace`, `Escape` to clear.
@@ -206,7 +310,7 @@ not authentication.
 
 ---
 
-## 6. API
+## 7. API
 
 Two endpoints, both under `/api`. Requests and responses are JSON; failures are
 [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details with
@@ -311,7 +415,7 @@ whenever the database blips.
 
 ---
 
-## 7. Everyday commands
+## 8. Everyday commands
 
 | | |
 |---|---|
@@ -334,7 +438,7 @@ containers.
 
 ---
 
-## 8. Looking at what it's doing
+## 9. Looking at what it's doing
 
 The telemetry stack runs in **both** `dev` and `prod` — always on, so the pipeline is
 exercised daily rather than first tested during an incident. It costs roughly 1.5–2 GB of
@@ -366,7 +470,7 @@ in the UI vanish with `make down-v`.
 
 ---
 
-## 9. Layout
+## 10. Layout
 
 ```
 apps/
@@ -419,7 +523,7 @@ Never put a secret there.
 
 ---
 
-## 10. Tests and linting
+## 11. Tests and linting
 
 ```bash
 make test
@@ -454,21 +558,6 @@ error mapping are exercised rather than mocked around. Frontend tests use the sa
 handlers local mode uses — one mock definition serving both is what stops them drifting.
 
 `golangci-lint` is not vendored; install it separately for `make lint` on the Go side.
-
----
-
-## 11. Not built yet
-
-Stated so nobody goes looking:
-
-- **No OpenAPI spec.** [BACKEND-GOLANG.md](BACKEND-GOLANG.md) describes contract-first as the
-  target; with two endpoints it would be ceremony. The generator config comes back with the
-  spec.
-- **No sqlc.** Three queries are written with pgx directly; a generator earns its place when
-  column/struct drift becomes a real risk.
-- **No auth.** The session id groups history and nothing more.
-- **No end-to-end tests.** Playwright is not wired up; the unit and integration suites
-  cover both layers, but nothing drives a real browser against a real service.
 
 ---
 
