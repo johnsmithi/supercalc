@@ -57,23 +57,29 @@ func writeError(w http.ResponseWriter, r *http.Request, err error, log *slog.Log
 // collectFieldErrors walks the tree errors.Join builds, so every field problem
 // reaches the client rather than only the first.
 func collectFieldErrors(err error) []FieldError {
-	var out []FieldError
+	if err == nil {
+		return nil
+	}
 
-	var fe FieldError
-	if errors.As(err, &fe) {
-		out = append(out, fe)
+	// A type assertion on this node, deliberately not errors.As: As searches the
+	// whole tree, so calling it at every level of the walk reported the same
+	// field error once per level above it — one empty field came back three
+	// times.
+	if fe, ok := err.(FieldError); ok {
+		return []FieldError{fe}
 	}
 
 	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		var out []FieldError
 		for _, e := range joined.Unwrap() {
 			out = append(out, collectFieldErrors(e)...)
 		}
 		return out
 	}
-	if unwrapped := errors.Unwrap(err); unwrapped != nil && len(out) == 0 {
+	if unwrapped := errors.Unwrap(err); unwrapped != nil {
 		return collectFieldErrors(unwrapped)
 	}
-	return out
+	return nil
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {

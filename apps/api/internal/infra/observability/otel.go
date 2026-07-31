@@ -33,6 +33,7 @@ import (
 
 type Config struct {
 	ServiceName  string
+	InstanceID   string
 	Version      string
 	Environment  string
 	OTLPEndpoint string // empty disables export entirely
@@ -65,6 +66,10 @@ func Setup(ctx context.Context, cfg Config) (*Providers, func(context.Context) e
 		semconv.SchemaURL,
 		semconv.ServiceName(cfg.ServiceName),
 		semconv.ServiceVersion(cfg.Version),
+		// Distinguishes replicas behind the load balancer. Bounded by the
+		// replica count, so it is safe as a metric label — unlike the ids the
+		// cardinality rules keep off metrics.
+		semconv.ServiceInstanceID(cfg.InstanceID),
 		attribute.String("deployment.environment.name", cfg.Environment),
 	))
 	if err != nil {

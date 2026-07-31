@@ -45,7 +45,7 @@ endif
         _frontend-dev _backend-dev _all-dev \
         _frontend-prod _backend-prod _all-prod \
         init require-env db down down-v logs-web logs-api logs-edge logs-otel obs psql \
-        scale test lint clean
+        scale test coverage lint clean reinstall
 
 # Files the repo needs but never commits, and the templates they come from.
 # Adding a new one here is all it takes for `make init` to pick it up.
@@ -174,6 +174,14 @@ init: ## create the gitignored .env files from their .example templates
 	echo ""; \
 	echo "  Next:  make all dev"
 
+reinstall: require-env ## refresh container dependencies after changing package.json
+	@# The frontend's node_modules is an anonymous volume: it keeps the host's
+	@# platform binaries from shadowing the container's. The cost is that it
+	@# survives `up --build`, so a rebuilt image ships new dependencies while the
+	@# container keeps mounting the old ones over them. This is the way out.
+	$(COMPOSE) up -d --build --force-recreate --renew-anon-volumes web
+	@echo "  container dependencies refreshed"
+
 db: require-env ## start Postgres only, for running an app on the host against it
 	$(COMPOSE) up -d db
 
@@ -213,9 +221,27 @@ test: ## run both test suites
 	$(SUBMAKE) -C apps/api test
 	cd apps/web && npm test -- --run
 
+coverage: ## run both suites with coverage and write HTML reports
+	@echo "── service ──────────────────────────────────────────────"
+	cd apps/api && go test -race -count=1 -coverprofile=coverage.out \
+		-coverpkg=./internal/... ./... > /dev/null
+	@cd apps/api && go tool cover -func=coverage.out | tail -1
+	@cd apps/api && go tool cover -html=coverage.out -o coverage.html
+	@echo ""
+	@echo "── frontend ─────────────────────────────────────────────"
+	cd apps/web && npm test -- --run --coverage
+	@echo ""
+	@echo "  apps/api/coverage.html"
+	@echo "  apps/web/coverage/index.html"
+
 lint: ## lint both apps
 	$(SUBMAKE) -C apps/api lint
 	cd apps/web && npm run lint
 
-clean: ## remove build output from both apps
-	rm -rf apps/web/dist apps/api/bin apps/api/.tmp
+clean: ## remove build and test output from both apps
+	rm -rf apps/web/dist apps/web/coverage apps/web/playwright-report \
+	       apps/web/test-results apps/api/bin apps/api/.tmp
+	@# Dependencies and Docker state are deliberately left alone: node_modules
+	@# and the module cache are expensive to rebuild, and the database volume is
+	@# `make down-v`, where deleting data is the stated purpose of the target.
+	@echo "  build output removed. node_modules and Docker volumes untouched."

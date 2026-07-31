@@ -4,6 +4,8 @@ apps/web/dist
 apps/api/bin
 apps/api/.tmp
 coverage
+apps/api/coverage.out
+apps/api/coverage.html
 playwright-report
 test-results
 

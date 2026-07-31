@@ -1,3 +1,8 @@
+/// <reference types="vitest/config" />
+// A type-only reference, not an import: it types the `test` block below and is
+// erased at runtime. Importing defineConfig from 'vitest/config' also works, but
+// it makes the dev server refuse to start when the test tooling is absent —
+// which is exactly what a container with stale node_modules looks like.
 import path from 'node:path';
 import { defineConfig, loadEnv } from 'vite';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
@@ -57,5 +62,28 @@ export default defineConfig(({ mode }) => {
     },
 
     build: { sourcemap: true },
+
+    test: {
+      environment: 'jsdom',
+      globals: true,
+      setupFiles: ['./tests/setup.ts'],
+      // The mock worker is a browser artefact and the stub replaces it outside
+      // mock mode; neither belongs in a Node test run.
+      exclude: ['node_modules', 'dist', 'tests/e2e'],
+      coverage: {
+        provider: 'v8',
+        reporter: ['text', 'html', 'lcov'],
+        reportsDirectory: 'coverage',
+        include: ['src/**/*.{ts,tsx}'],
+        // Config, entry point and the mock stub have no behaviour to cover;
+        // counting them would flatter the number without testing anything.
+        exclude: [
+          'src/main.tsx',
+          'src/mocks/**',
+          'src/**/*.d.ts',
+          'src/features/calc/index.ts',
+        ],
+      },
+    },
   };
 });

@@ -173,3 +173,84 @@
   --stem: rgba(24, 74, 124, 0.85);
   --ink: #f2f8ff;
 }
+
+/* ---- narrow screens ------------------------------------------------------ */
+/*
+ * Six columns at phone width give ~55px keys — under the ~44px touch target
+ * once padding is counted, and unreadable. Four columns and one more row keeps
+ * every key thumb-sized; the areas below are the same 23 keys re-flowed.
+ *
+ * The display keeps all sixteen cells: capacity is a property of the panel, not
+ * of the viewport. It scales by vw with no lower clamp, so the sixteen cells
+ * always fit rather than overflowing the page sideways.
+ */
+@media (max-width: 700px) {
+  /*
+   * Fill the first screen. A keypad that ends halfway down wastes the half of a
+   * phone that is easiest to reach, and forces smaller keys than the space
+   * allows.
+   *
+   * The reserved space is the page chrome above and below — header plus the
+   * main element's vertical padding — plus a deliberate ~3rem so the History
+   * heading peeks in. That peek is the affordance: without it nothing suggests
+   * the page scrolls.
+   *
+   * dvh, not vh: on mobile browsers vh is the tallest possible viewport, so a
+   * vh-sized element sits partly under the URL bar until the user scrolls.
+   */
+  .shell {
+    --page-chrome: 9rem;
+
+    display: flex;
+    flex-direction: column;
+    padding: 14px;
+    border-radius: 16px;
+    min-height: calc(100vh - var(--page-chrome)); /* fallback for older mobile browsers */
+    min-height: calc(100dvh - var(--page-chrome));
+  }
+
+  .screen {
+    height: clamp(54px, 13vw, 78px);
+    padding: 0 6px;
+    border-radius: 10px;
+  }
+
+  .cell {
+    font-size: min(3.6vw, 22px);
+  }
+
+  .subline {
+    height: 18px;
+    font-size: 11px;
+    line-height: 18px;
+  }
+
+  /*
+   * flex: 1 takes whatever the display leaves, and six equal rows spread it
+   * across the keys instead of leaving it at the bottom.
+   */
+  .pad {
+    flex: 1;
+    gap: 7px;
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: repeat(6, 1fr);
+    grid-template-areas:
+      "clr del lpr rpr"
+      "pct sqt pow div"
+      "n7  n8  n9  mul"
+      "n4  n5  n6  sub"
+      "n1  n2  n3  add"
+      "n0  n0  dot eq";
+  }
+
+  /*
+   * min-height becomes a floor rather than the size: the rows above stretch the
+   * keys, and 48px keeps them at the touch-target minimum on a short screen,
+   * where the shell simply grows past the viewport and the page scrolls.
+   */
+  .key {
+    min-height: 48px;
+    font-size: 17px;
+    border-radius: 11px;
+  }
+}

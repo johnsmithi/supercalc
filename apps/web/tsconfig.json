@@ -21,5 +21,9 @@
     // "bundler" the paths below already resolve relative to this file.
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src", "vite.config.ts"]
+  // `tests` is in the program, not just run by vitest: tests/setup.ts imports
+  // @testing-library/jest-dom/vitest, and that import is what augments the
+  // matcher types. Leave it out and every toBeInTheDocument in src fails
+  // typecheck while passing at runtime.
+  "include": ["src", "tests", "vite.config.ts"]
 }

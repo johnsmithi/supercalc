@@ -128,3 +128,20 @@ func CORS(origin string) func(http.Handler) http.Handler {
 		})
 	}
 }
+
+// ServedByHeader names the replica that handled the request.
+const ServedByHeader = "X-Served-By"
+
+// ServedBy stamps the replica id on every response.
+//
+// Without it, load balancing is invisible: the edge spreads requests across
+// replicas and every answer looks identical, so there is no way to tell whether
+// balancing works — or which instance produced a bad one.
+func ServedBy(instanceID string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set(ServedByHeader, instanceID)
+			next.ServeHTTP(w, r)
+		})
+	}
+}

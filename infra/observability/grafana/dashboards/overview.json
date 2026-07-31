@@ -2,23 +2,60 @@
   "uid": "supercalc-overview",
   "title": "SuperCalc — overview",
   "description": "The landing dashboard: is it up, is it working, is anyone using it, and what is it spending time on. Latency panels have exemplars enabled — click a diamond to jump to the trace behind that spike. Logs at the bottom come from the same service via Loki.",
-  "tags": ["supercalc", "overview"],
+  "tags": [
+    "supercalc",
+    "overview"
+  ],
   "timezone": "browser",
   "schemaVersion": 39,
   "version": 1,
   "refresh": "30s",
-  "time": { "from": "now-1h", "to": "now" },
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
   "panels": [
-    { "id": 100, "type": "row", "title": "Is it healthy", "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 }, "collapsed": false },
-
+    {
+      "id": 100,
+      "type": "row",
+      "title": "Is it healthy",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "collapsed": false
+    },
     {
       "id": 1,
       "type": "stat",
       "title": "Requests / sec",
-      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 1 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": { "unit": "reqps", "decimals": 2 }, "overrides": [] },
-      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "graphMode": "area" },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "area"
+      },
       "targets": [
         {
           "refId": "A",
@@ -31,8 +68,16 @@
       "type": "stat",
       "title": "Error ratio (5xx)",
       "description": "Fast burn-rate alert fires above 1.44% — 14.4× a 0.1% error budget.",
-      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 1 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 6,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "fieldConfig": {
         "defaults": {
           "unit": "percentunit",
@@ -41,15 +86,31 @@
           "thresholds": {
             "mode": "absolute",
             "steps": [
-              { "color": "green", "value": null },
-              { "color": "orange", "value": 0.006 },
-              { "color": "red", "value": 0.0144 }
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.006
+              },
+              {
+                "color": "red",
+                "value": 0.0144
+              }
             ]
           }
         },
         "overrides": []
       },
-      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value" },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value"
+      },
       "targets": [
         {
           "refId": "A",
@@ -61,8 +122,16 @@
       "id": 3,
       "type": "stat",
       "title": "p99 latency",
-      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 1 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 12,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "fieldConfig": {
         "defaults": {
           "unit": "s",
@@ -70,15 +139,31 @@
           "thresholds": {
             "mode": "absolute",
             "steps": [
-              { "color": "green", "value": null },
-              { "color": "orange", "value": 0.5 },
-              { "color": "red", "value": 2 }
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.5
+              },
+              {
+                "color": "red",
+                "value": 2
+              }
             ]
           }
         },
         "overrides": []
       },
-      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value" },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value"
+      },
       "targets": [
         {
           "refId": "A",
@@ -90,22 +175,72 @@
       "id": 4,
       "type": "stat",
       "title": "In-flight requests",
-      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 1 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
-      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "graphMode": "area" },
-      "targets": [{ "refId": "A", "expr": "sum(http_server_active_requests)" }]
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "area"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(http_server_active_requests)"
+        }
+      ]
     },
-
-    { "id": 101, "type": "row", "title": "Traffic and errors", "gridPos": { "h": 1, "w": 24, "x": 0, "y": 5 }, "collapsed": false },
-
+    {
+      "id": 101,
+      "type": "row",
+      "title": "Traffic and errors",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 5
+      },
+      "collapsed": false
+    },
     {
       "id": 10,
       "type": "timeseries",
       "title": "Request rate by route",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 6 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": { "unit": "reqps", "custom": { "fillOpacity": 12 } }, "overrides": [] },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "fillOpacity": 12
+          }
+        },
+        "overrides": []
+      },
       "targets": [
         {
           "refId": "A",
@@ -118,9 +253,26 @@
       "id": 11,
       "type": "timeseries",
       "title": "Error ratio by route",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 6 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "custom": { "fillOpacity": 12 } }, "overrides": [] },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 12
+          }
+        },
+        "overrides": []
+      },
       "targets": [
         {
           "refId": "A",
@@ -129,17 +281,77 @@
         }
       ]
     },
-
-    { "id": 102, "type": "row", "title": "Where the time goes", "gridPos": { "h": 1, "w": 24, "x": 0, "y": 14 }, "collapsed": false },
-
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Requests by replica",
+      "description": "Proof that the edge is balancing. With API_REPLICAS=2 in the prod state, two lines should track each other; one flat line means nginx resolved the api hostname before the second replica existed — `make scale n=2` restarts the edge. In the dev state there is one replica and no edge, so a single line is correct.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "fillOpacity": 12,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service_instance_id) (rate(http_server_request_duration_seconds_count[5m]))",
+          "legendFormat": "{{service_instance_id}}"
+        }
+      ]
+    },
+    {
+      "id": 102,
+      "type": "row",
+      "title": "Where the time goes",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 14
+      },
+      "collapsed": false
+    },
     {
       "id": 20,
       "type": "timeseries",
       "title": "Latency p50 / p95 / p99 — click an exemplar to open its trace",
       "description": "Each diamond is a real sampled request. Clicking one opens the trace in Tempo; from a span there, 'Logs for this span' filters Loki by trace_id.",
-      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 15 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": { "unit": "s", "custom": { "fillOpacity": 0 } }, "overrides": [] },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 15
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "fillOpacity": 0
+          }
+        },
+        "overrides": []
+      },
       "targets": [
         {
           "refId": "A",
@@ -161,17 +373,42 @@
         }
       ]
     },
-
-    { "id": 103, "type": "row", "title": "Is anyone using it", "gridPos": { "h": 1, "w": 24, "x": 0, "y": 24 }, "collapsed": false },
-
+    {
+      "id": 103,
+      "type": "row",
+      "title": "Is anyone using it",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 24
+      },
+      "collapsed": false
+    },
     {
       "id": 30,
       "type": "timeseries",
       "title": "Domain events",
       "description": "The panel that catches a deploy which broke nothing technically and stopped all work: RED can be entirely green while these go flat.",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 25 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": { "unit": "cps", "custom": { "fillOpacity": 12 } }, "overrides": [] },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 25
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "cps",
+          "custom": {
+            "fillOpacity": 12
+          }
+        },
+        "overrides": []
+      },
       "targets": [
         {
           "refId": "A",
@@ -185,10 +422,32 @@
       "type": "stat",
       "title": "Sessions started / calculations (1h)",
       "description": "session.started is emitted once per session, on the request that created the row — not per request.",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 25 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": { "unit": "short", "decimals": 0 }, "overrides": [] },
-      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "graphMode": "area", "textMode": "value_and_name" },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 25
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "area",
+        "textMode": "value_and_name"
+      },
       "targets": [
         {
           "refId": "A",
@@ -202,20 +461,53 @@
         }
       ]
     },
-
-    { "id": 104, "type": "row", "title": "Resources", "gridPos": { "h": 1, "w": 24, "x": 0, "y": 33 }, "collapsed": false },
-
+    {
+      "id": 104,
+      "type": "row",
+      "title": "Resources",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 33
+      },
+      "collapsed": false
+    },
     {
       "id": 40,
       "type": "timeseries",
       "title": "Database pool",
       "description": "wait/s climbing while query latency looks normal is pool exhaustion: requests queue before ever reaching Postgres, and no database metric shows it.",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 34 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": { "unit": "short", "custom": { "fillOpacity": 8 } }, "overrides": [] },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 34
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 8
+          }
+        },
+        "overrides": []
+      },
       "targets": [
-        { "refId": "A", "expr": "sum(db_client_connections_usage)", "legendFormat": "in use" },
-        { "refId": "B", "expr": "sum(db_client_connections_max)", "legendFormat": "max" },
+        {
+          "refId": "A",
+          "expr": "sum(db_client_connections_usage)",
+          "legendFormat": "in use"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(db_client_connections_max)",
+          "legendFormat": "max"
+        },
         {
           "refId": "C",
           "expr": "sum(rate(db_client_connections_wait_count_total[5m]))",
@@ -228,11 +520,35 @@
       "type": "timeseries",
       "title": "Go runtime",
       "description": "Name matching is deliberately loose: the OTel→Prometheus exporter appends unit suffixes, and which ones depends on the collector version. If a series is missing, look it up in Prometheus and pin the exact name here.",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 34 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [
-        { "matcher": { "id": "byName", "options": "heap in use" }, "properties": [{ "id": "unit", "value": "bytes" }] }
-      ] },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 34
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "heap in use"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          }
+        ]
+      },
       "targets": [
         {
           "refId": "A",
@@ -246,16 +562,33 @@
         }
       ]
     },
-
-    { "id": 105, "type": "row", "title": "Logs", "gridPos": { "h": 1, "w": 24, "x": 0, "y": 42 }, "collapsed": false },
-
+    {
+      "id": 105,
+      "type": "row",
+      "title": "Logs",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 42
+      },
+      "collapsed": false
+    },
     {
       "id": 50,
       "type": "logs",
       "title": "Service logs — every line carries trace_id",
       "description": "Click the trace_id on any line to open its trace in Tempo. Logs arrive over OTLP; the same lines are also on stdout via docker compose logs.",
-      "gridPos": { "h": 11, "w": 24, "x": 0, "y": 43 },
-      "datasource": { "type": "loki", "uid": "loki" },
+      "gridPos": {
+        "h": 11,
+        "w": 24,
+        "x": 0,
+        "y": 43
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
       "options": {
         "showTime": true,
         "wrapLogMessage": true,

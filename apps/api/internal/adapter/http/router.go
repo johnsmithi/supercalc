@@ -18,6 +18,7 @@ type RouterConfig struct {
 	Obs        *observability.HTTP
 	Log        *slog.Logger
 	Version    string
+	InstanceID string
 	CORSOrigin string
 	Ready      func(context.Context) error
 }
@@ -38,7 +39,9 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	// must not shape the RED graphs, and liveness must not fail because the
 	// database blipped.
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": cfg.Version})
+		writeJSON(w, http.StatusOK, map[string]string{
+			"status": "ok", "version": cfg.Version, "instance": cfg.InstanceID,
+		})
 	})
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		if cfg.Ready != nil {
@@ -57,6 +60,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 
 	handler := Chain(mux,
 		RequestID,
+		ServedBy(cfg.InstanceID),
 		CORS(cfg.CORSOrigin),
 		Recovery(cfg.Log),
 		Session(cfg.Starter, cfg.Log),

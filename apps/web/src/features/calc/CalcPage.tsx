@@ -27,8 +27,13 @@ export function CalcPage() {
 
         <ul className="divide-y divide-slate-200 dark:divide-slate-800">
           {history.data?.items.map((item) => (
-            <li key={item.id} className="flex items-baseline justify-between gap-4 py-2">
-              <span className="font-mono">
+            <li
+              key={item.id}
+              className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2"
+            >
+              {/* min-w-0 + break-all: a long expression wraps inside the row
+                  instead of widening it and pushing the page sideways. */}
+              <span className="min-w-0 break-all font-mono text-sm sm:text-base">
                 {item.expression} = <strong>{item.result}</strong>
               </span>
               <time
@@ -44,7 +49,7 @@ export function CalcPage() {
 
       <footer className="border-t border-slate-200 pt-4 dark:border-slate-800">
         <p className="text-xs text-slate-500">
-          Session <code className="font-mono">{getSessionId()}</code> — stored in this browser and
+          Session <code className="break-all font-mono">{getSessionId()}</code> — stored in this browser and
           in the service database. Every request carries it, so the server records that you are
           here.
         </p>

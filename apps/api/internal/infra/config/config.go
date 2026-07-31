@@ -33,6 +33,10 @@ type Config struct {
 	OTLPEndpoint string
 	SampleRatio  float64
 	CORSOrigin   string
+	// InstanceID distinguishes one replica from another behind the load
+	// balancer. Docker sets HOSTNAME to the container id, which is exactly the
+	// identity we want; os.Hostname() covers a host run.
+	InstanceID string
 }
 
 // Load returns the configuration or every problem with it at once.
@@ -50,6 +54,7 @@ func Load() (Config, error) {
 		// i.e. Vite on the host. Behind the Vite proxy or the nginx edge both
 		// sides share an origin and this stays empty.
 		CORSOrigin: os.Getenv("CORS_ALLOW_ORIGIN"),
+		InstanceID: instanceID(),
 	}
 
 	level, err := parseLevel(get("LOG_LEVEL", "info"))
@@ -81,6 +86,18 @@ func Load() (Config, error) {
 	}
 
 	return cfg, errors.Join(errs...)
+}
+
+// instanceID never fails: an unnamed replica is worth less than a named one,
+// but not worth refusing to start over.
+func instanceID() string {
+	if v := os.Getenv("HOSTNAME"); v != "" {
+		return v
+	}
+	if name, err := os.Hostname(); err == nil && name != "" {
+		return name
+	}
+	return "unknown"
 }
 
 func get(key, fallback string) string {

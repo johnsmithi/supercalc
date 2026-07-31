@@ -56,6 +56,7 @@ func run() error {
 
 	obs, shutdownObs, err := observability.Setup(ctx, observability.Config{
 		ServiceName:  serviceName,
+		InstanceID:   cfg.InstanceID,
 		Version:      version,
 		Environment:  string(cfg.AppMode),
 		OTLPEndpoint: cfg.OTLPEndpoint,
@@ -128,6 +129,7 @@ func run() error {
 		Obs:        httpObs,
 		Log:        log,
 		Version:    version,
+		InstanceID: cfg.InstanceID,
 		CORSOrigin: cfg.CORSOrigin,
 		Ready:      ready,
 	})
@@ -144,7 +146,7 @@ func run() error {
 
 	log.Info("starting",
 		"addr", cfg.HTTPAddr, "mode", cfg.AppMode,
-		"version", version, "commit", commit,
+		"version", version, "commit", commit, "instance", cfg.InstanceID,
 		"otlp", cfg.OTLPEndpoint != "")
 
 	g, gctx := errgroup.WithContext(ctx)

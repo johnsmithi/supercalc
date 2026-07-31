@@ -146,15 +146,34 @@ This state catches the class of bugs that exist only in a built artifact — env
 at build time, a missing SPA fallback so deep links 404, a base image whose Go is older than
 `go.mod` requires, migrations against an empty database.
 
-Scale the API and let the edge notice:
+### Watching the load balancer
+
+The edge runs **two API replicas by default** (`API_REPLICAS` in `.env.docker`) and spreads
+requests across them with `least_conn`. Every response carries the replica that produced it:
+
+```bash
+for i in $(seq 10); do curl -s -D- -o /dev/null localhost:8080/api/history | grep -i x-served-by; done
+```
+
+Two different container ids should alternate. The same id is also in `/healthz`, in every
+log line, and on the **Requests by replica** panel of the overview dashboard — two lines
+tracking each other is the balancer working.
+
+Note this exists **only in the `prod` state**. In `dev` there is one replica and no edge at
+all: Vite proxies straight to the service, because an extra hop buys nothing while you are
+editing code.
+
+Scale further and let the edge notice:
 
 ```bash
 make scale n=4
 ```
 
 nginx resolves the `api` hostname once at startup, so `scale` restarts the edge after
-scaling. Every replica runs migrations on boot, which is safe: golang-migrate takes a
-Postgres advisory lock, so they serialize and only one migrates.
+scaling. If a replica gets no traffic at all, that restart is the first thing to check.
+
+Every replica runs migrations on boot, which is safe: golang-migrate takes a Postgres
+advisory lock, so they serialize and only one migrates.
 
 Neither app image bakes configuration in at build time — the web entrypoint renders
 `/config.js` from container env, and Go reads env directly. The same images are promoted
@@ -187,7 +206,112 @@ not authentication.
 
 ---
 
-## 6. Everyday commands
+## 6. API
+
+Two endpoints, both under `/api`. Requests and responses are JSON; failures are
+[RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details with
+`Content-Type: application/problem+json`.
+
+Every response carries three headers: `X-Request-ID` (reused from the client if sent),
+`X-Session-ID` (the session in force), and `X-Served-By` (which replica answered).
+
+### `POST /api/calc`
+
+```bash
+curl -sX POST localhost:8080/api/calc \
+  -H 'Content-Type: application/json' \
+  -H 'X-Session-ID: 7f3d2a91-4c5e-4b8a-9d1f-2e6b8c4a0d13' \
+  -d '{"expression":"550-90%"}'
+```
+
+```json
+{
+  "id": "1396d590-9f77-4996-953a-8fa643f41c19",
+  "session_id": "7f3d2a91-4c5e-4b8a-9d1f-2e6b8c4a0d13",
+  "expression": "550-90%",
+  "result": 55,
+  "created_at": "2026-07-31T12:08:16.543078+04:00"
+}
+```
+
+`201 Created`. The session header is optional — without it the service mints an id and
+returns it, which is how a browser with empty storage gets one.
+
+A rejected expression:
+
+```json
+{
+  "type": "about:blank",
+  "title": "invalid request",
+  "status": 400,
+  "detail": "division by zero: invalid"
+}
+```
+
+A rejected *request* also carries the offending fields:
+
+```json
+{
+  "type": "about:blank",
+  "title": "invalid request",
+  "status": 400,
+  "detail": "invalid: expression: required",
+  "fields": [{ "field": "expression", "message": "required" }]
+}
+```
+
+### `GET /api/history`
+
+```bash
+curl -s 'localhost:8080/api/history?limit=2' \
+  -H 'X-Session-ID: 7f3d2a91-4c5e-4b8a-9d1f-2e6b8c4a0d13'
+```
+
+```json
+{
+  "session_id": "7f3d2a91-4c5e-4b8a-9d1f-2e6b8c4a0d13",
+  "items": [
+    {
+      "id": "1396d590-9f77-4996-953a-8fa643f41c19",
+      "session_id": "7f3d2a91-4c5e-4b8a-9d1f-2e6b8c4a0d13",
+      "expression": "550-90%",
+      "result": 55,
+      "created_at": "2026-07-31T12:08:16.543078+04:00"
+    }
+  ]
+}
+```
+
+`limit` defaults to 20 and is clamped to 100; a non-numeric value is a `400`. `items` is
+always an array, never `null`.
+
+### Probes
+
+`GET /healthz` — liveness, dependency-free:
+
+```json
+{ "instance": "api-7c9f4b2e1a", "status": "ok", "version": "1.4.0" }
+```
+
+`GET /readyz` — readiness; pings the database and answers `503` when it cannot.
+
+They are separate on purpose: a failing readiness probe takes the instance out of the load
+balancer, a failing liveness probe restarts it. One endpoint for both means restart loops
+whenever the database blips.
+
+### Errors
+
+| Status | When |
+|---|---|
+| `400` | malformed JSON, unknown field, empty or invalid expression, division by zero, √ of a negative, a result that is not finite, expression over 256 characters |
+| `404` | reserved for lookups by id; nothing produces it yet |
+| `409` | reserved for domain conflicts; nothing produces it yet |
+| `500` | an internal fault. The body carries no detail — 5xx messages tend to contain queries and hostnames — and the cause is in the logs under the request's `trace_id` |
+| `504` | an upstream deadline was exceeded |
+
+---
+
+## 7. Everyday commands
 
 | | |
 |---|---|
@@ -210,7 +334,7 @@ containers.
 
 ---
 
-## 7. Looking at what it's doing
+## 8. Looking at what it's doing
 
 The telemetry stack runs in **both** `dev` and `prod` — always on, so the pipeline is
 exercised daily rather than first tested during an incident. It costs roughly 1.5–2 GB of
@@ -242,7 +366,7 @@ in the UI vanish with `make down-v`.
 
 ---
 
-## 8. Layout
+## 9. Layout
 
 ```
 apps/
@@ -295,25 +419,45 @@ Never put a secret there.
 
 ---
 
-## 9. Tests and linting
+## 10. Tests and linting
 
 ```bash
 make test
 ```
 
 ```bash
-make lint
+make coverage
 ```
 
-Service: `go test -race`, table-driven, with repository tests tagged `integration` running
-against a real Postgres via testcontainers. Frontend: Vitest and Testing Library, Playwright
-for E2E.
+`coverage` runs both suites and writes HTML reports to `apps/api/coverage.html` and
+`apps/web/coverage/index.html`.
 
-`golangci-lint` is not vendored — install it separately for `make lint` on the Go side.
+| | Statements | Notes |
+|---|---|---|
+| Service, overall | **74%** | |
+| `internal/domain` | 98% | the parser and its rules — 49 table-driven cases |
+| `internal/adapter/http` | 91% | routing, validation, error mapping, sessions |
+| `internal/adapter/inmem` | 98% | the fake that also powers local mode |
+| `internal/usecase/calc` | 82% | |
+| `internal/infra/config` | 78% | including "reports every problem at once" |
+| `internal/adapter/postgres` | 0% | needs a database — `make test-integration`, tagged `integration`, runs it against a real Postgres via testcontainers |
+| Frontend, overall | **86%** | 26 tests |
+| `features/calc` | 91% | keypad behaviour, display, error paths, history |
+| `shared/api` | 100% | session header, id adoption, problem+json mapping |
+
+The frontend's uncovered remainder is composition — `providers.tsx`, `router.tsx`,
+`RootLayout.tsx` — which contain no branching logic. They are left in the denominator rather
+than excluded to flatter the number.
+
+Service tests use the real router over in-memory repositories, so routing, middleware and
+error mapping are exercised rather than mocked around. Frontend tests use the same MSW
+handlers local mode uses — one mock definition serving both is what stops them drifting.
+
+`golangci-lint` is not vendored; install it separately for `make lint` on the Go side.
 
 ---
 
-## 10. Not built yet
+## 11. Not built yet
 
 Stated so nobody goes looking:
 
@@ -323,11 +467,12 @@ Stated so nobody goes looking:
 - **No sqlc.** Three queries are written with pgx directly; a generator earns its place when
   column/struct drift becomes a real risk.
 - **No auth.** The session id groups history and nothing more.
-- **No frontend tests yet.** The suite is wired, the cases are not written.
+- **No end-to-end tests.** Playwright is not wired up; the unit and integration suites
+  cover both layers, but nothing drives a real browser against a real service.
 
 ---
 
-## 11. Troubleshooting
+## 12. Troubleshooting
 
 | Symptom | Cause |
 |---|---|
@@ -336,7 +481,7 @@ Stated so nobody goes looking:
 | `go mod download` fails with `go.mod requires go >= X` | the `golang:` base image in `apps/api/docker/Dockerfile*` is older than the `go` directive in `go.mod`. A `tool` dependency can raise that directive — `air` is why the floor is 1.26 |
 | Port 5173 is open but nothing loads | `server.host: true` missing in `vite.config.ts` — Vite listens on `127.0.0.1` inside the container |
 | `api` never becomes healthy | it isn't answering `/healthz`, or migrations failed — `make logs-api` |
-| Everything breaks after `npm i` on the host | rebuild: `docker compose --env-file .env.docker build --no-cache web` |
+| `Cannot find package '…'` or `UNRESOLVED_IMPORT` in the `web` container after adding a dependency | its `node_modules` is an anonymous volume and survives `up --build`, so a rebuilt image is mounted over with the old packages. `make reinstall` |
 | `/orders/42` 404s on reload in prod | `try_files ... /index.html` missing from the nginx config |
 | Users see a stale version after deploy | `index.html` got cached — it must be served `no-cache` |
 | `501 not recorded` in local mode | the expression isn't in `apps/web/src/mocks/fixtures/calculations.ts` — add it, or use `make all dev` |
@@ -350,7 +495,52 @@ Stated so nobody goes looking:
 
 ---
 
-## 12. How we build things here
+## 13. Design decisions
+
+The reasoning behind the choices most likely to be questioned.
+
+**All arithmetic lives on the server.** The frontend sends and renders, nothing else — one
+implementation of the rules, in one language. That is also why mock mode replays *recorded*
+responses rather than computing: a second parser in TypeScript would drift from the Go one
+silently, and `no-eval`/`no-new-func` are lint errors so the shortcut cannot return.
+
+**A hand-written recursive-descent parser, not `eval` or a library.** The input arrives
+over the network. Handing user text to an interpreter is how a calculator grows remote code
+execution, and a 200-line parser is easier to audit than a dependency.
+
+**Three operations are pinned down explicitly**, because calculators genuinely disagree:
+`^` is right-associative and looser than the unary sign (`-2^2` is −4); `√` takes the
+smallest thing that follows; `%` is "percent of the left operand" for `+` and `−`
+(`550-90%` is 55) and plain ÷100 elsewhere. All three are stated in the parser's doc comment
+and covered by tests, so the behaviour is a decision rather than an accident.
+
+**Layered service — `domain ← usecase ← adapter`.** The payoff is concrete rather than
+architectural: the same ports have a Postgres implementation and an in-memory one, selected
+by a single `switch` in `main`, which is what makes the dependency-free run state possible
+and what makes handler tests fast.
+
+**Errors are sentinel values wrapped by category.** One place maps them to status codes, so
+adding a domain error needs no change to any handler.
+
+**Validation is a `Validate() error` method, not struct tags.** Rules stay checkable by the
+compiler, greppable, and testable, and `errors.Join` reports every problem at once.
+
+**The session id is generated by whichever side sees the request first** and stored by both.
+It groups history and nothing more — it is not authentication, and the code says so where
+someone might assume otherwise.
+
+**Telemetry is instrumented at boundaries, and is always on.** A new endpoint is observable
+because it passes through the middleware, not because its author remembered. Running the
+stack in every Docker state means the pipeline is exercised daily rather than first tested
+during an incident.
+
+**Three run states, one vocabulary.** `local` needs nothing, `dev` is the only honest check
+of SQL and the contract, `prod` runs the real artifacts. The service's own `APP_MODE` uses
+the same three words, so nothing means two things.
+
+---
+
+## 14. How we build things here
 
 The conventions this repo follows, and the reasoning behind them:
 
