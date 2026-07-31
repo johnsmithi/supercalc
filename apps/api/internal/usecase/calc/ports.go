@@ -15,7 +15,11 @@ import (
 type Repository interface {
 	// TouchSession creates the session on first sight and refreshes last_seen
 	// afterwards. Called on every request, so it must be idempotent.
-	TouchSession(ctx context.Context, session domain.Session) error
+	//
+	// It reports whether this call created the row, which is what lets the
+	// service emit session.started exactly once per session — a request-counting
+	// metric cannot answer "how many people started using this today".
+	TouchSession(ctx context.Context, session domain.Session) (created bool, err error)
 
 	SaveCalculation(ctx context.Context, c *domain.Calculation) error
 

@@ -22,16 +22,21 @@ type Repository struct{ pool *pgxpool.Pool }
 
 func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: pool} }
 
+// xmax is zero on a freshly inserted row and non-zero on one an ON CONFLICT
+// update touched — the standard PostgreSQL way to tell insert from update in a
+// single upsert, without a second round trip or a race between them.
 const touchSessionSQL = `
 INSERT INTO sessions (id, user_agent)
 VALUES ($1, $2)
-ON CONFLICT (id) DO UPDATE SET last_seen_at = now()`
+ON CONFLICT (id) DO UPDATE SET last_seen_at = now()
+RETURNING (xmax = 0) AS created`
 
-func (r *Repository) TouchSession(ctx context.Context, s domain.Session) error {
-	if _, err := r.pool.Exec(ctx, touchSessionSQL, s.ID, s.UserAgent); err != nil {
-		return fmt.Errorf("touch session %s: %w", s.ID, err)
+func (r *Repository) TouchSession(ctx context.Context, s domain.Session) (bool, error) {
+	var created bool
+	if err := r.pool.QueryRow(ctx, touchSessionSQL, s.ID, s.UserAgent).Scan(&created); err != nil {
+		return false, fmt.Errorf("touch session %s: %w", s.ID, err)
 	}
-	return nil
+	return created, nil
 }
 
 const saveCalculationSQL = `

@@ -310,6 +310,24 @@ without asking backend to break something.
 **Rule: a change to `features/*/api.ts` and its MSW handler ship in the same commit.** A
 drifted mock is worse than no mock, because it produces confident, wrong work.
 
+**A handler records, it does not compute.** When the response depends on business logic —
+arithmetic, pricing, eligibility, anything with rules — the mock returns a transcript
+captured from the real service, not a reimplementation of it. Reimplementing is how you end
+up with two sources of truth for the same rule, in two languages, drifting apart in
+different directions. An expression the transcript doesn't cover should say so:
+
+```ts
+if (!recorded) {
+  return problem(501, 'not recorded',
+    `no recorded response for "${expression}". Add it to src/mocks/fixtures/, ` +
+    'or run against the real service.');
+}
+```
+
+That 501 is worth more than a plausible answer: it points at the gap instead of hiding it.
+Back the rule with lint — `no-eval`, `no-new-func`, `no-implied-eval` — because the
+shortcut always arrives as "just a quick evaluator for the mock".
+
 ### dev — with the real backend
 
 Compose starts the database, the `api` service, and the frontend dev server. `./src` is

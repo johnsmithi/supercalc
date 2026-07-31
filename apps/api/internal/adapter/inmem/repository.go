@@ -34,7 +34,7 @@ func NewRepository(seed []domain.Calculation) *Repository {
 	return r
 }
 
-func (r *Repository) TouchSession(_ context.Context, s domain.Session) error {
+func (r *Repository) TouchSession(_ context.Context, s domain.Session) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -43,14 +43,14 @@ func (r *Repository) TouchSession(_ context.Context, s domain.Session) error {
 		s.CreatedAt = r.now()
 		s.LastSeenAt = s.CreatedAt
 		r.sessions[s.ID] = s
-		return nil
+		return true, nil
 	}
 	existing.LastSeenAt = r.now()
 	if s.UserAgent != "" {
 		existing.UserAgent = s.UserAgent
 	}
 	r.sessions[s.ID] = existing
-	return nil
+	return false, nil
 }
 
 func (r *Repository) SaveCalculation(_ context.Context, c *domain.Calculation) error {

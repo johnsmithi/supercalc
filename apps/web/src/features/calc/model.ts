@@ -18,4 +18,10 @@ export const historySchema = z.object({
 export type Calculation = z.infer<typeof calculationSchema>;
 export type History = z.infer<typeof historySchema>;
 
+/**
+ * Mirrors domain.MaxExpressionLen in the service. Duplicated deliberately: it
+ * is an input guard so the keypad stops accepting characters the service will
+ * reject anyway — not a second rule. The service still enforces it, and stays
+ * the only thing that decides.
+ */
 export const MAX_EXPRESSION_LEN = 256;

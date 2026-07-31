@@ -48,10 +48,15 @@ func (s *Service) StartSession(ctx context.Context, session domain.Session) erro
 	defer span.End()
 	span.SetAttributes(attribute.String("session.id", session.ID))
 
-	if err := s.repo.TouchSession(ctx, session); err != nil {
+	created, err := s.repo.TouchSession(ctx, session)
+	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, "touch session")
 		return fmt.Errorf("touch session: %w", err)
+	}
+
+	if created {
+		s.events.Emit(ctx, domain.EventSessionStarted, attribute.String("session.id", session.ID))
 	}
 	return nil
 }

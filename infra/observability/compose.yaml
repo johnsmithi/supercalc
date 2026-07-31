@@ -81,6 +81,9 @@ services:
       GF_AUTH_DISABLE_LOGIN_FORM: "true"
       GF_FEATURE_TOGGLES_ENABLE: traceToMetrics
       GF_USERS_DEFAULT_THEME: dark
+      # Open straight onto the overview instead of Grafana's welcome page —
+      # the point of "always on" telemetry is that looking costs nothing.
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/overview.json
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro

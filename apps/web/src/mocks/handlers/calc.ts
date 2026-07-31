@@ -1,6 +1,6 @@
 import { http, HttpResponse, delay } from 'msw';
 
-import { evaluate } from '../evaluate';
+import { RECORDED } from '../fixtures/calculations';
 
 const SESSION_HEADER = 'X-Session-ID';
 
@@ -27,6 +27,14 @@ function sessionOf(request: Request): string {
   return request.headers.get(SESSION_HEADER) ?? 'mock-session';
 }
 
+/** The service's problem+json shape, so error UI is built against the real contract. */
+function problem(status: number, title: string, detail: string) {
+  return HttpResponse.json(
+    { type: 'about:blank', title, status, detail },
+    { status, headers: { 'Content-Type': 'application/problem+json' } },
+  );
+}
+
 export const calcHandlers = [
   http.get('/api/history', async ({ request }) => {
     await delay(200); // keeps loading states honest
@@ -48,28 +56,31 @@ export const calcHandlers = [
     await delay(200);
     const session = sessionOf(request);
     const body = (await request.json()) as { expression?: string };
-    const expression = body.expression ?? '';
+    const expression = (body.expression ?? '').trim();
 
-    const result = evaluate(expression);
-    if (result === null) {
-      // Same problem+json shape as the service, so error UI is developed
-      // against the real contract.
-      return HttpResponse.json(
-        {
-          type: 'about:blank',
-          title: 'invalid request',
-          status: 400,
-          detail: 'expression is malformed: invalid',
-        },
-        { status: 400, headers: { 'Content-Type': 'application/problem+json' } },
+    const recorded = RECORDED[expression];
+
+    // No arithmetic here on purpose — see fixtures/calculations.ts. An
+    // unrecorded expression is a gap in the transcript, not a bad request, so
+    // it says so plainly instead of inventing an answer.
+    if (!recorded) {
+      return problem(
+        501,
+        'not recorded',
+        `mock mode has no recorded response for "${expression}". ` +
+          'Add it to src/mocks/fixtures/calculations.ts, or run against the real service with `make all dev`.',
       );
+    }
+
+    if ('error' in recorded) {
+      return problem(400, 'invalid request', recorded.error);
     }
 
     const created: StoredCalculation = {
       id: crypto.randomUUID(),
       session_id: session,
       expression,
-      result,
+      result: recorded.result,
       created_at: new Date().toISOString(),
     };
     store.push(created);

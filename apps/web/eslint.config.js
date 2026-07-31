@@ -39,6 +39,13 @@ export default ts.config(
         },
       ],
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+
+      // The arithmetic has exactly one implementation, in the Go service. These
+      // three are how a second one gets smuggled back in — a "quick" mock
+      // evaluator that then drifts from the real parser without anyone noticing.
+      'no-eval': 'error',
+      'no-new-func': 'error',
+      'no-implied-eval': 'error',
     },
   },
 );

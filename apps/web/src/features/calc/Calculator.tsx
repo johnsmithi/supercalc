@@ -133,9 +133,12 @@ function toDisplay(expression: string): string {
 }
 
 /**
- * Fit a number into the panel. A calculator that silently rounds is lying, so
- * anything that cannot be shown in 16 cells becomes the error the hardware
- * would have shown.
+ * Fit the number the service returned into the panel.
+ *
+ * Presentation, not arithmetic: it chooses a notation for a value already
+ * computed server-side, and never derives one. A calculator that silently
+ * rounds is lying, so anything that cannot be shown in 16 cells becomes the
+ * error the hardware would have shown.
  */
 function formatResult(value: number): string {
   const plain = String(value);

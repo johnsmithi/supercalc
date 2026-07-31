@@ -80,6 +80,15 @@ in-memory repositories from `apps/api/internal/adapter/inmem/`. Neither needs a 
 a network, or the other side. Use this for UI work, for a feature whose API isn't ready,
 offline, and for predictable demos.
 
+**The frontend never evaluates an expression.** The arithmetic has exactly one
+implementation — `apps/api/internal/domain/expression.go` — and the browser only sends and
+renders. So MSW serves *recorded* responses from `src/mocks/fixtures/calculations.ts`; an
+expression that isn't in the transcript returns `501 not recorded` naming the file to add
+it to. That is deliberate: a second parser in TypeScript would drift from the Go one
+silently, and a mock that answers confidently but differently is worse than one that admits
+it does not know. `no-eval` / `no-new-func` / `no-implied-eval` are errors in the web
+lint config so the shortcut cannot come back.
+
 **Rule: mocks change in the same commit as the code they mirror.** A drifted mock is worse
 than no mock, because it produces confident, wrong work.
 
@@ -201,6 +210,15 @@ make obs
 | Prometheus | http://localhost:9090 |
 | Tempo | http://localhost:3200 |
 | Loki | http://localhost:3100 |
+
+Grafana opens straight onto **s-calc — overview**, the landing dashboard: health tiles,
+traffic and errors by route, latency with exemplars, domain events, database pool, Go
+runtime, and the service's logs. **API — RED** goes deeper on request rate, errors and
+latency per route.
+
+Both are provisioned from `infra/observability/grafana/dashboards/*.json`, so a dashboard
+change is a reviewable diff. Editing in the UI works for experimenting, but only the file
+survives `make down-v`.
 
 ```
 Go service ──OTLP──▶ OTel Collector ──▶ Prometheus (metrics + exemplars)
