@@ -26,6 +26,38 @@ func TestEvaluate(t *testing.T) {
 		"division":               {"10/4", 2.5, nil},
 		"left associative minus": {"10-3-2", 5, nil},
 
+		// Exponentiation: right-associative, tighter than * and /, looser than
+		// the unary sign.
+		"power":                  {"2^10", 1024, nil},
+		"power right assoc":      {"2^3^2", 512, nil},
+		"unary binds looser":     {"-2^2", -4, nil},
+		"signed exponent":        {"2^-2", 0.25, nil},
+		"fractional exponent":    {"9^0.5", 3, nil},
+		"power tighter than mul": {"2*3^2", 18, nil},
+
+		// Square root takes the smallest thing that follows.
+		"root":                {"√9", 3, nil},
+		"root of group":       {"√(4+5)", 3, nil},
+		"root binds tightest": {"√4*9", 18, nil},
+		"root nests":          {"√√16", 2, nil},
+
+		// Percent is "percent OF the left operand" for + and -, and plain division
+		// by 100 everywhere else.
+		"percent alone":         {"50%", 0.5, nil},
+		"percent of subtrahend": {"550-90%", 55, nil},
+		"percent in sum":        {"200+50%", 300, nil},
+		"percent chains":        {"550-90%-10%", 49.5, nil},
+		"percent in product":    {"400*25%", 100, nil},
+		"percent in quotient":   {"100/50%", 200, nil},
+		"percent as exponent":   {"2^50%", 1.4142135623730951, nil},
+		// The multiplication consumes the percentage, so the subtraction sees a
+		// plain 1 rather than "1 percent of 100".
+		"percent bound tighter": {"100-2*50%", 99, nil},
+		"percent repeats":       {"50%%", 0.005, nil},
+		"signed percent":        {"550+-90%", 55, nil},
+		// A group is a value; the % inside was already applied.
+		"percent inside group": {"(550-90%)*2", 110, nil},
+
 		"empty":               {"", 0, domain.ErrEmptyExpression},
 		"only spaces":         {"   ", 0, domain.ErrEmptyExpression},
 		"division by zero":    {"1/0", 0, domain.ErrDivisionByZero},
@@ -37,6 +69,17 @@ func TestEvaluate(t *testing.T) {
 		"double dot":          {"1.2.3", 0, domain.ErrMalformed},
 		"bare operator":       {"*", 0, domain.ErrMalformed},
 		"code injection":      {"os.Exit(1)", 0, domain.ErrMalformed},
+
+		// √ takes a primary, so a bare sign after it is malformed rather than a
+		// negative root — write √(-4) if that is what you meant.
+		"root of negative group": {"√(-4)", 0, domain.ErrNegativeRoot},
+		"root of bare negative":  {"√-4", 0, domain.ErrMalformed},
+		"root without operand":   {"√", 0, domain.ErrMalformed},
+		"power without exponent": {"2^", 0, domain.ErrMalformed},
+		"percent without value":  {"%", 0, domain.ErrMalformed},
+
+		// Overflow. Unreachable before `^` existed; one keystroke away now.
+		"overflow": {"9^999", 0, domain.ErrNotFinite},
 	}
 
 	for name, tc := range tests {

@@ -83,13 +83,12 @@
   display: grid;
   margin-top: clamp(16px, 2vw, 26px);
   gap: clamp(8px, 0.9vw, 13px);
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   grid-template-areas:
-    "clr del lpr rpr div"
-    "n7  n8  n9  mul sub"
-    "n4  n5  n6  add eq"
-    "n1  n2  n3  dot eq"
-    "n0  n0  n0  n0  eq";
+    "clr del lpr rpr pct sqt"
+    "n7  n8  n9  div mul pow"
+    "n4  n5  n6  sub add eq"
+    "n1  n2  n3  n0  dot eq";
 }
 
 /*
@@ -158,13 +157,13 @@
   --cap-bottom: rgba(120, 168, 202, 0.6);
 }
 
-/* Destructive keys are neutral, not red: on a keypad every press is undoable,
-   and a warning colour on two of twenty keys is just noise. */
+/* The control keys carry the only warm colour on the board, so the two that
+   change state rather than build an expression are findable without reading. */
 .command {
-  --cap-top: rgba(232, 237, 242, 0.72);
-  --cap-bottom: rgba(168, 180, 194, 0.52);
-  --stem: rgba(84, 96, 110, 0.5);
-  --ink: #2b333d;
+  --cap-top: rgba(255, 206, 150, 0.88);
+  --cap-bottom: rgba(238, 143, 58, 0.8);
+  --stem: rgba(152, 78, 18, 0.72);
+  --ink: #4a2408;
 }
 
 /* The one accent in the whole device. */

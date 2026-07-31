@@ -19,6 +19,28 @@ export function Calculator() {
 
   const calculate = useCalculate();
 
+  /**
+   * Send an expression to the service and adopt what comes back.
+   *
+   * The expression is taken from the response, not from local state: the
+   * service is what evaluated it, so its echo is the authoritative record of
+   * what was computed. On failure nothing is adopted — a rejected expression
+   * leaves the panel exactly as the user left it, next to the error.
+   */
+  const submit = useCallback(
+    (candidate: string) => {
+      if (!candidate.trim() || calculate.isPending) return;
+
+      calculate.mutate(candidate, {
+        onSuccess: (calculation) => {
+          setExpression(calculation.expression);
+          setResult(calculation.result);
+        },
+      });
+    },
+    [calculate],
+  );
+
   const press = useCallback(
     (key: CalcKey) => {
       if (key.command === 'clear') {
@@ -35,8 +57,20 @@ export function Calculator() {
       }
 
       if (key.command === 'equals') {
-        if (!expression.trim() || calculate.isPending) return;
-        calculate.mutate(expression, { onSuccess: (c) => setResult(c.result) });
+        submit(expression);
+        return;
+      }
+
+      if (key.command === 'sqrt') {
+        // Nothing entered means nothing to take the root of. Without this guard
+        // the wrap below would send "√()" and answer a press with an error.
+        if (!expression.trim()) return;
+
+        // Wraps rather than appends: √ applies to everything entered so far, so
+        // 2+3 followed by √ is √(2+3), not 2+√3. The parentheses also make the
+        // result re-usable — pressing + next continues from √(2+3).
+        const wrapped = `√(${expression})`;
+        if (wrapped.length <= MAX_EXPRESSION_LEN) submit(wrapped);
         return;
       }
 
@@ -47,7 +81,7 @@ export function Calculator() {
         );
       }
     },
-    [expression, calculate],
+    [expression, calculate, submit],
   );
 
   // A real subscription to a browser API — the one thing effects are for.
@@ -108,7 +142,8 @@ export function Calculator() {
             className={`${styles.key} ${key.tone ? (styles[key.tone] ?? '') : ''}`}
             data-pressed={pressed === key.area ? 'true' : undefined}
             aria-label={key.ariaLabel ?? key.label}
-            disabled={key.command === 'equals' && calculate.isPending}
+            // Both keys that send a request, not just `=`.
+            disabled={calculate.isPending && (key.command === 'equals' || key.command === 'sqrt')}
             onClick={() => press(key)}
           >
             {key.label}

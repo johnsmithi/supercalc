@@ -18,6 +18,7 @@ var (
 	ErrExpressionTooLong = fmt.Errorf("expression is too long: %w", ErrInvalid)
 	ErrMalformed         = fmt.Errorf("expression is malformed: %w", ErrInvalid)
 	ErrDivisionByZero    = fmt.Errorf("division by zero: %w", ErrInvalid)
+	ErrNegativeRoot      = fmt.Errorf("square root of a negative number: %w", ErrInvalid)
 	ErrNotFinite         = fmt.Errorf("result is not a finite number: %w", ErrInvalid)
 	ErrInvalidSessionID  = fmt.Errorf("session id is not a valid UUID: %w", ErrInvalid)
 )

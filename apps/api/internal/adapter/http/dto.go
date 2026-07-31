@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/s-calc/api/internal/domain"
 )
@@ -32,7 +33,9 @@ func (r CalcRequest) Validate() error {
 	switch {
 	case strings.TrimSpace(r.Expression) == "":
 		errs = append(errs, FieldError{"expression", "required"})
-	case len(r.Expression) > domain.MaxExpressionLen:
+	// Runes, not bytes: √ is three bytes in UTF-8, so a byte count would reject
+	// expressions the domain happily accepts.
+	case utf8.RuneCountInString(r.Expression) > domain.MaxExpressionLen:
 		errs = append(errs, FieldError{"expression",
 			fmt.Sprintf("must be at most %d characters", domain.MaxExpressionLen)})
 	}
