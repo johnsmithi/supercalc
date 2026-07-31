@@ -27,17 +27,24 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	h := NewHandler(cfg.Service, cfg.Log)
 	mux := http.NewServeMux()
 
-	// Routes are registered through Instrument so that r.Pattern is already set
-	// when the middleware runs — that is what gives a route *template* as the
-	// metric label instead of a path full of ids.
-	route := func(pattern string, fn http.HandlerFunc) { mux.Handle(pattern, cfg.Obs.Instrument(fn)) }
+	// Everything a real request needs, and nothing a probe does. Registering per
+	// route rather than around the whole mux is what keeps /healthz out: it also
+	// means r.Pattern is already set when Instrument runs, which is what gives a
+	// route *template* as the metric label instead of a path full of ids.
+	session := Session(cfg.Starter, cfg.Log)
+	route := func(pattern string, fn http.HandlerFunc) {
+		mux.Handle(pattern, cfg.Obs.Instrument(session(fn)))
+	}
 
 	route("POST /api/calc", h.Calc)
 	route("GET /api/history", h.History)
 
-	// Probes stay dependency-free and uninstrumented: traffic no user generated
-	// must not shape the RED graphs, and liveness must not fail because the
-	// database blipped.
+	// Probes stay dependency-free, uninstrumented and sessionless. Docker runs
+	// the liveness probe every 30 seconds per replica; with the session
+	// middleware wrapped around the whole mux it minted a session id, wrote a
+	// row and emitted session.started on every one of them — filling the table
+	// with machines and making the business metric count probes instead of
+	// people.
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{
 			"status": "ok", "version": cfg.Version, "instance": cfg.InstanceID,
@@ -63,7 +70,6 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		ServedBy(cfg.InstanceID),
 		CORS(cfg.CORSOrigin),
 		Recovery(cfg.Log),
-		Session(cfg.Starter, cfg.Log),
 	)
 
 	// otelhttp outermost: the span must exist before anything else runs, so

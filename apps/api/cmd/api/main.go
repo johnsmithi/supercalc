@@ -7,8 +7,10 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	nethttp "net/http"
 	"os"
 	"os/signal"
@@ -36,7 +38,17 @@ var (
 	commit  = "unknown"
 )
 
+// probe makes the binary able to check its own liveness, which is the only way
+// to have a HEALTHCHECK in the production image: distroless has no shell and no
+// curl, so nothing else is available to probe with.
+var probe = flag.Bool("healthcheck", false, "probe the local /healthz and exit 0 or 1")
+
 func main() {
+	flag.Parse()
+	if *probe {
+		os.Exit(healthcheck())
+	}
+
 	// run returns an error so deferred cleanup actually executes — os.Exit in
 	// main would skip every defer, including the telemetry flush.
 	if err := run(); err != nil {
@@ -165,4 +177,44 @@ func run() error {
 	})
 
 	return g.Wait()
+}
+
+// healthcheck asks the already-running process on this container's port whether
+// it is serving, and reports the answer as an exit code.
+//
+// Deliberately not starting anything: the first version of the HEALTHCHECK ran
+// the binary with an argument it ignored, so every probe tried to bind the port
+// a second time, failed with "address already in use", and marked a perfectly
+// healthy container unhealthy — which kept the edge proxy from ever starting.
+func healthcheck() int {
+	addr := os.Getenv("HTTP_ADDR")
+	if addr == "" {
+		addr = ":8080"
+	}
+
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "healthcheck: bad HTTP_ADDR %q: %v\n", addr, err)
+		return 1
+	}
+	// The server binds every interface; the probe has to name one.
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+
+	url := "http://" + net.JoinHostPort(host, port) + "/healthz"
+	client := &nethttp.Client{Timeout: 2 * time.Second}
+
+	res, err := client.Get(url)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "healthcheck: %v\n", err)
+		return 1
+	}
+	defer res.Body.Close()
+
+	if res.StatusCode != nethttp.StatusOK {
+		fmt.Fprintf(os.Stderr, "healthcheck: %s returned %d\n", url, res.StatusCode)
+		return 1
+	}
+	return 0
 }

@@ -44,7 +44,7 @@ endif
         _frontend-local _backend-local _all-local \
         _frontend-dev _backend-dev _all-dev \
         _frontend-prod _backend-prod _all-prod \
-        init require-env db down down-v logs-web logs-api logs-edge logs-otel obs psql \
+        init require-env require-dev-stopped require-prod-stopped db down down-v logs-web logs-api logs-edge logs-otel obs psql \
         scale test coverage lint clean reinstall
 
 # Files the repo needs but never commits, and the templates they come from.
@@ -97,6 +97,30 @@ require-env:
 		exit 1; \
 	}
 
+# The two states are separate Compose projects — supercalc and supercalc-prod —
+# and both publish the same observability ports. Starting one while the other
+# runs fails with a bare "port is already allocated" from whichever container
+# loses the race, which says nothing about the cause.
+require-prod-stopped:
+	@test -z "$$($(COMPOSE_PROD) ps -q 2>/dev/null)" || { \
+		echo ""; \
+		echo "  the prod stack is still running, and it holds the same ports."; \
+		echo ""; \
+		echo "      make down"; \
+		echo ""; \
+		exit 1; \
+	}
+
+require-dev-stopped:
+	@test -z "$$($(COMPOSE) ps -q 2>/dev/null)" || { \
+		echo ""; \
+		echo "  the dev stack is still running, and it holds the same ports."; \
+		echo ""; \
+		echo "      make down"; \
+		echo ""; \
+		exit 1; \
+	}
+
 # ---- local: on the host, no Docker, no external dependencies ----------------
 # The fastest inner loop. The frontend answers itself from MSW handlers, the
 # service from in-memory repositories, so neither needs the other or a database.
@@ -122,13 +146,13 @@ _all-local:
 # Compose starts each service's dependencies on its own, so `make backend dev`
 # also brings up Postgres — that is the point of the state, not a side effect.
 
-_frontend-dev: require-env
+_frontend-dev: require-env require-prod-stopped
 	$(COMPOSE) up --build web
 
-_backend-dev: require-env
+_backend-dev: require-env require-prod-stopped
 	$(COMPOSE) up --build api
 
-_all-dev: require-env
+_all-dev: require-env require-prod-stopped
 	@echo "→ web http://localhost:5173   api http://localhost:8080   grafana http://localhost:3000"
 	$(COMPOSE) up --build
 
@@ -137,15 +161,15 @@ _all-dev: require-env
 # resolves both upstreams at startup and refuses to start without them. So for
 # one app, prod means "does the artifact build", and `all` runs the full stack.
 
-_frontend-prod: require-env
+_frontend-prod: require-env require-dev-stopped
 	$(COMPOSE_PROD) build web
 	@echo "✓ web image built — run the whole stack with: make all prod"
 
-_backend-prod: require-env
+_backend-prod: require-env require-dev-stopped
 	VERSION=$(VERSION) COMMIT=$(COMMIT) $(COMPOSE_PROD) build api
 	@echo "✓ api image built — run the whole stack with: make all prod"
 
-_all-prod: require-env
+_all-prod: require-env require-dev-stopped
 	@echo "→ everything behind the edge: http://localhost:8080"
 	VERSION=$(VERSION) COMMIT=$(COMMIT) $(COMPOSE_PROD) up --build
 
@@ -185,11 +209,16 @@ reinstall: require-env ## refresh container dependencies after changing package.
 db: require-env ## start Postgres only, for running an app on the host against it
 	$(COMPOSE) up -d db
 
-down: require-env ## stop containers, keep the database volume
+down: require-env ## stop both states, keep the database volumes
+	@# Both projects: after `make all prod` the dev project is empty, and a down
+	@# that only covered one of them would leave ten containers running with
+	@# nothing in the Makefile able to stop them.
 	$(COMPOSE) down
+	$(COMPOSE_PROD) down
 
-down-v: require-env ## stop containers and DROP the database volume
+down-v: require-env ## stop both states and DROP their database volumes
 	$(COMPOSE) down -v
+	$(COMPOSE_PROD) down -v
 
 logs-web: require-env ## follow frontend container logs
 	$(COMPOSE) logs -f web

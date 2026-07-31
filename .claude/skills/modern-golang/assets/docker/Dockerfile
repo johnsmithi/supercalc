@@ -36,8 +36,10 @@ ENV APP_MODE=production \
     HTTP_ADDR=:8080 \
     LOG_LEVEL=info
 
-# No shell in distroless, so the probe is the binary itself.
-# Requires cmd/api to support `-healthcheck` (a plain GET to /healthz).
+# No shell in distroless, so the binary probes itself. cmd/api MUST implement
+# the flag: without it the binary treats the argument as unknown, starts a
+# second server, fails to bind, and every replica reports unhealthy — which
+# silently stops anything that waits on service_healthy.
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s \
   CMD ["/api", "-healthcheck"]
 

@@ -36,7 +36,7 @@ func NewHTTP(m metric.Meter) (*HTTP, error) {
 	return &HTTP{duration: duration, inflight: inflight}, nil
 }
 
-func (o *HTTP) Instrument(next http.HandlerFunc) http.Handler {
+func (o *HTTP) Instrument(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		ctx := r.Context()
@@ -58,7 +58,7 @@ func (o *HTTP) Instrument(next http.HandlerFunc) http.Handler {
 		defer o.inflight.Add(ctx, -1, metric.WithAttributes(base...))
 
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
-		next(rec, r)
+		next.ServeHTTP(rec, r)
 
 		attrs := append(base, attribute.Int("http.response.status_code", rec.status))
 		// The request context, not Background: that is how the SDK attaches the

@@ -70,8 +70,11 @@ as exemplars. If a signal can't be joined to the other two, it is decoration.
 - **Telemetry never breaks the request.** Exporters are async and best-effort; a dead
   collector degrades observability, never availability. That is why `api` has no
   `depends_on` for the collector.
-- **Health endpoints are not metrics.** `/healthz` and `/readyz` stay dependency-free and
-  are excluded from RED metrics — probe traffic no user generated must not shape the graphs.
+- **Probes touch nothing.** `/healthz` and `/readyz` stay dependency-free, out of the RED
+  metrics, and out of every middleware that creates state. Docker probes each replica
+  every 30 seconds forever: wrap session handling around the whole mux and the probes
+  mint sessions, write rows, and make "how many people started today" count container
+  health checks. Register the middleware per route, not around the router.
 
 ---
 

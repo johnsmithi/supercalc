@@ -48,8 +48,9 @@ other two, it is decoration.
   during an incident.
 - **Telemetry never breaks the request.** Exporters are async and best-effort; a dead
   collector degrades observability, never availability.
-- **Health endpoints are not metrics.** `/healthz` and `/readyz` stay dependency-free and
-  unscraped; `/metrics` is separate.
+- **Probes touch nothing.** `/healthz` and `/readyz` stay dependency-free, unscraped, and
+  outside any middleware that creates state — a container probe every 30 seconds is
+  enough to fill a table and ruin a business metric. `/metrics` is separate.
 
 ## Signals: what to emit and where
 

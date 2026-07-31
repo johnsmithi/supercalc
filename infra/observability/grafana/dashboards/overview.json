@@ -388,8 +388,8 @@
     {
       "id": 30,
       "type": "timeseries",
-      "title": "Domain events",
-      "description": "The panel that catches a deploy which broke nothing technically and stopped all work: RED can be entirely green while these go flat.",
+      "title": "Domain events — running total",
+      "description": "The counter itself, not its rate: one step per event, so a single key press is visible. rate() is the right view once there is sustained traffic, but at hand-clicking volume it is ~0.03/s and draws a flat line at zero — which reads as broken. The line drops to zero when the service restarts; that is the counter resetting, not events being lost.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -402,9 +402,11 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "cps",
+          "unit": "short",
           "custom": {
-            "fillOpacity": 12
+            "fillOpacity": 8,
+            "lineWidth": 2,
+            "showPoints": "always"
           }
         },
         "overrides": []
@@ -412,7 +414,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (event_name) (rate(supercalc_domain_events_total[5m]))",
+          "expr": "sum by (event_name) (supercalc_domain_events_total)",
           "legendFormat": "{{event_name}}"
         }
       ]
@@ -420,8 +422,8 @@
     {
       "id": 31,
       "type": "stat",
-      "title": "Sessions started / calculations (1h)",
-      "description": "session.started is emitted once per session, on the request that created the row — not per request.",
+      "title": "Sessions and calculations",
+      "description": "Totals since the service started. increase(...[1h]) was here before and looked stuck: it extrapolates over the window and only moves after both the SDK export interval (15s) and the Prometheus scrape (15s), so a press takes up to half a minute to show. A plain counter sum answers 'did that press land' immediately.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -451,12 +453,12 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(increase(supercalc_domain_events_total{event_name=\"session.started\"}[1h]))",
+          "expr": "sum(supercalc_domain_events_total{event_name=\"session.started\"})",
           "legendFormat": "sessions"
         },
         {
           "refId": "B",
-          "expr": "sum(increase(supercalc_domain_events_total{event_name=\"calculation.created\"}[1h]))",
+          "expr": "sum(supercalc_domain_events_total{event_name=\"calculation.created\"})",
           "legendFormat": "calculations"
         }
       ]

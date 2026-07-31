@@ -159,11 +159,32 @@ make all dev
 ```
 
 Postgres, the service (with live reload and migrations applied at startup), the Vite dev
-server, and the whole telemetry stack. Then open:
+server, and the whole telemetry stack.
 
-- app → http://localhost:5173
-- API → http://localhost:8080
-- dashboards → http://localhost:3000
+**Where the app lives depends on the state** — the addresses are not the same, because the
+topologies are not the same:
+
+| | `local` | `dev` | `prod` |
+|---|---|---|---|
+| app | http://localhost:5173 | http://localhost:5173 | **http://localhost:8080** |
+| API, directly | http://localhost:8080 | http://localhost:8080 | not published — only through the edge |
+| dashboards | — | http://localhost:3000 | http://localhost:3000 |
+
+In `prod` there is no Vite dev server, so **5173 is dead by design**: the frontend is a
+static bundle served by nginx behind the edge, and the edge is the only component with a
+published port.
+
+### The two Docker states are separate stacks
+
+`dev` and `prod` are different Compose projects — `supercalc` and `supercalc-prod` — so they
+have different volumes. Grafana in `prod` is therefore a *different instance*: same
+dashboards, because those are provisioned from files, but its own database and an empty
+Prometheus, Tempo and Loki. Metrics you generated in `dev` are not there, and that is the
+isolation working rather than something being broken.
+
+They also publish the same observability ports, so they cannot run at once. `make` refuses
+with the reason instead of letting a container fail on a port bind, and `make down` stops
+both.
 
 ---
 
@@ -224,7 +245,7 @@ make backend dev
 ```bash
 make logs-api      # follow the service log
 make psql          # a psql shell in the running database
-make down          # stop; make down-v also drops the database volume
+make down          # stops both states; make down-v also drops their databases
 ```
 
 If Docker file-watching is slow (common on macOS), run the containers you need and the app
@@ -423,14 +444,16 @@ whenever the database blips.
 | `make all dev` | the whole system in Docker |
 | `make all local` | both apps on the host, no Docker |
 | `make test` | both test suites |
+| `make coverage` | both suites with coverage, writes HTML reports |
 | `make lint` | both linters |
 | `make obs` | open Grafana |
 | `make logs-api` / `logs-web` / `logs-edge` / `logs-otel` | follow one container |
 | `make db` | Postgres alone, for host runs |
 | `make psql` | psql in the running database |
 | `make scale n=<N>` | rescale API replicas (prod) |
-| `make down` / `down-v` | stop; `-v` also drops the database |
-| `make clean` | remove build output |
+| `make down` / `down-v` | stop **both** states; `-v` also drops their databases |
+| `make reinstall` | refresh container dependencies after changing `package.json` |
+| `make clean` | remove build and test output |
 
 Per-app targets live in `apps/api/Makefile` (`run-local`, `run-dev`, `build`, `test`,
 `migrate-create`) and `apps/web/package.json`. The root Makefile owns anything spanning
@@ -570,10 +593,13 @@ handlers local mode uses — one mock definition serving both is what stops them
 | `go mod download` fails with `go.mod requires go >= X` | the `golang:` base image in `apps/api/docker/Dockerfile*` is older than the `go` directive in `go.mod`. A `tool` dependency can raise that directive — `air` is why the floor is 1.26 |
 | Port 5173 is open but nothing loads | `server.host: true` missing in `vite.config.ts` — Vite listens on `127.0.0.1` inside the container |
 | `api` never becomes healthy | it isn't answering `/healthz`, or migrations failed — `make logs-api` |
+| `make all prod` starts `api`, `db` and Grafana but nothing on :8080 | `edge` waits for `api: service_healthy`, so a broken container healthcheck stops it silently — the service's own logs look perfect. Check with `docker compose --env-file .env.docker -f docker-compose.prod.yml ps`: an api replica stuck at `starting`/`unhealthy` is the cause |
 | `Cannot find package '…'` or `UNRESOLVED_IMPORT` in the `web` container after adding a dependency | its `node_modules` is an anonymous volume and survives `up --build`, so a rebuilt image is mounted over with the old packages. `make reinstall` |
 | `/orders/42` 404s on reload in prod | `try_files ... /index.html` missing from the nginx config |
 | Users see a stale version after deploy | `index.html` got cached — it must be served `no-cache` |
 | `501 not recorded` in local mode | the expression isn't in `apps/web/src/mocks/fixtures/calculations.ts` — add it, or use `make all dev` |
+| A dashboard number looks stuck | check the raw counter before suspecting the service: `curl -s localhost:9090/api/v1/query --data-urlencode 'query=supercalc_domain_events_total' \| python3 -m json.tool`. If that value moves and the panel does not, the panel is wrong. Note every number lags by up to 30s — the SDK exports every 15s and Prometheus scrapes every 15s |
+| A rate panel sits at zero while you click | `rate()` over hand-driven traffic is ~0.03/s, which rounds to 0.00. The domain-event panels show the counter itself for this reason |
 | No traces in Tempo | `OTEL_EXPORTER_OTLP_ENDPOINT` unset, collector down (`make logs-otel`), sample ratio 0, or the process exited without flushing |
 | Exemplar diamonds never appear | needs all three: measurement recorded inside a sampled span, collector `enable_open_metrics`, Prometheus `--enable-feature=exemplar-storage` |
 | Log lines have no `trace_id` | the call used `Info` instead of `InfoContext`, so the handler never saw a context |
