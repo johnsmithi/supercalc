@@ -21,7 +21,9 @@ export function RootLayout() {
         </div>
       </header>
 
-      <main className={`${CONTAINER} py-6 sm:py-10`}>
+      {/* Tight top padding on phones: every pixel here is one the calculator
+          does not get, and it sizes itself against exactly this. */}
+      <main className={`${CONTAINER} py-3 sm:py-10`}>
         {/* Pages render here. A second route needs no change to this file. */}
         <Outlet />
       </main>

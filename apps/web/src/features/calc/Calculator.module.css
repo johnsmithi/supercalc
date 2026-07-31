@@ -186,24 +186,24 @@
  */
 @media (max-width: 700px) {
   /*
-   * Fill the first screen. A keypad that ends halfway down wastes the half of a
-   * phone that is easiest to reach, and forces smaller keys than the space
-   * allows.
+   * Fill the screen, not a proportion of it. On a phone the calculator IS the
+   * page: every pixel it does not take is a key that could have been taller and
+   * easier to hit.
    *
-   * The reserved space is the page chrome above and below — header plus the
-   * main element's vertical padding — plus a deliberate ~3rem so the History
-   * heading peeks in. That peek is the affordance: without it nothing suggests
-   * the page scrolls.
+   * --page-chrome is only what sits above the shell — the header and the main
+   * element's top padding — plus a few pixels so the drop shadow is not clipped
+   * at the bottom edge. History starts below the fold, which is where it
+   * belongs on a screen this size.
    *
    * dvh, not vh: on mobile browsers vh is the tallest possible viewport, so a
    * vh-sized element sits partly under the URL bar until the user scrolls.
    */
   .shell {
-    --page-chrome: 9rem;
+    --page-chrome: 4.5rem;
 
     display: flex;
     flex-direction: column;
-    padding: 14px;
+    padding: 12px;
     border-radius: 16px;
     min-height: calc(100vh - var(--page-chrome)); /* fallback for older mobile browsers */
     min-height: calc(100dvh - var(--page-chrome));
@@ -244,13 +244,16 @@
   }
 
   /*
-   * min-height becomes a floor rather than the size: the rows above stretch the
-   * keys, and 48px keeps them at the touch-target minimum on a short screen,
-   * where the shell simply grows past the viewport and the page scrolls.
+   * No fixed height and no aspect ratio: the six 1fr rows decide, so a key is
+   * as tall as the screen allows. min-height is only a floor for short screens,
+   * where the shell grows past the viewport and the page scrolls instead of
+   * shrinking keys below the touch-target minimum.
+   *
+   * The label scales with the key — 17px on a 100px keycap reads as a mistake.
    */
   .key {
     min-height: 48px;
-    font-size: 17px;
-    border-radius: 11px;
+    font-size: clamp(18px, 5vw, 24px);
+    border-radius: 12px;
   }
 }
