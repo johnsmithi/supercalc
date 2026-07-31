@@ -1,0 +1,176 @@
+/*
+ * The calculator's look is bespoke and shadow-heavy: a keycap is four stacked
+ * box-shadows. Expressing that as Tailwind arbitrary values would produce class
+ * strings nobody can read or change, so the physical object gets a stylesheet
+ * and the page around it stays Tailwind.
+ *
+ * A CSS module rather than a plain .css file: these class names (.key, .screen,
+ * .cell) are exactly the ones that would collide with something else later.
+ *
+ * Not theme-aware on purpose. It is a physical object sitting on the page — a
+ * calculator does not change colour when the room lights go off.
+ *
+ * Palette: one blue family plus neutrals, and a single accent on `=`. Every
+ * key is the same moulding; only the tint changes.
+ */
+
+.shell {
+  --stem: rgba(52, 84, 112, 0.55);
+  --cap-top: rgba(233, 244, 252, 0.82);
+  --cap-bottom: rgba(150, 190, 218, 0.58);
+  --ink: #1b3a4f;
+
+  width: 100%;
+  padding: clamp(18px, 2.2vw, 34px);
+  border-radius: 22px;
+  background: linear-gradient(180deg, #2a313a 0%, #232931 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 18px 40px rgba(12, 20, 32, 0.32);
+}
+
+/* ---- display ------------------------------------------------------------- */
+
+/* The expression that produced the shown result. Always present, so the panel
+   never changes height when a result arrives. */
+.subline {
+  height: 20px;
+  padding: 0 4px 6px;
+  overflow: hidden;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 20px;
+  text-align: right;
+  white-space: nowrap;
+  color: rgba(226, 235, 243, 0.42);
+}
+
+/*
+ * A fixed height, not one derived from content: with sixteen cells that are
+ * blank until someone types, an auto height collapses the panel on load. The
+ * screen is a physical part — its size is a property of the device, not of
+ * what is currently on it.
+ */
+.screen {
+  display: grid;
+  grid-template-columns: repeat(16, 1fr);
+  align-items: center;
+  height: clamp(78px, 8vw, 112px);
+  padding: 0 clamp(8px, 1vw, 16px);
+  border-radius: 14px;
+  background: #dfe4ea;
+  box-shadow:
+    inset 0 1px 4px rgba(20, 32, 48, 0.26),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.7);
+}
+
+/* Sixteen fixed positions rather than one right-aligned string: the value never
+   shifts sideways as it grows, and the panel's capacity is literal. */
+.cell {
+  display: grid;
+  place-items: center;
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  font-size: clamp(22px, 3vw, 42px);
+  font-weight: 500;
+  line-height: 1;
+  color: #1e252e;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- keypad -------------------------------------------------------------- */
+
+.pad {
+  display: grid;
+  margin-top: clamp(16px, 2vw, 26px);
+  gap: clamp(8px, 0.9vw, 13px);
+  grid-template-columns: repeat(5, 1fr);
+  grid-template-areas:
+    "clr del lpr rpr div"
+    "n7  n8  n9  mul sub"
+    "n4  n5  n6  add eq"
+    "n1  n2  n3  dot eq"
+    "n0  n0  n0  n0  eq";
+}
+
+/*
+ * A translucent keycap over the dark body: the gradient carries the tint, the
+ * top inset is the moulded highlight, and the solid `0 4px 0` shadow is the
+ * stem that gives the key its height. Pressing collapses the stem.
+ */
+.key {
+  grid-area: var(--area);
+  min-height: clamp(50px, 5.6vw, 78px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 14px;
+  cursor: pointer;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: clamp(16px, 1.7vw, 23px);
+  font-weight: 500;
+  color: var(--ink);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  background: linear-gradient(180deg, var(--cap-top) 0%, var(--cap-bottom) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    inset 0 -7px 12px rgba(28, 62, 92, 0.16),
+    0 4px 0 var(--stem),
+    0 7px 14px rgba(10, 20, 34, 0.26);
+  transition:
+    transform 70ms ease-out,
+    box-shadow 70ms ease-out,
+    background 120ms ease-out;
+}
+
+.key:hover {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--cap-top) 100%, white 12%) 0%,
+    color-mix(in srgb, var(--cap-bottom) 100%, white 10%) 100%
+  );
+}
+
+.key:focus-visible {
+  outline: 2px solid #7cc0f5;
+  outline-offset: 3px;
+}
+
+/* Same collapsed state for a mouse press and for the physical keyboard, so the
+   board answers the same way however you drive it. */
+.key:active,
+.key[data-pressed="true"] {
+  transform: translateY(3px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    inset 0 -4px 9px rgba(28, 62, 92, 0.22),
+    0 1px 0 var(--stem),
+    0 2px 6px rgba(10, 20, 34, 0.24);
+}
+
+.key:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+/* Operators sit one step deeper in the same blue, so the board reads as one
+   moulding with a quieter and a louder half. */
+.operator {
+  --cap-top: rgba(198, 224, 242, 0.8);
+  --cap-bottom: rgba(120, 168, 202, 0.6);
+}
+
+/* Destructive keys are neutral, not red: on a keypad every press is undoable,
+   and a warning colour on two of twenty keys is just noise. */
+.command {
+  --cap-top: rgba(232, 237, 242, 0.72);
+  --cap-bottom: rgba(168, 180, 194, 0.52);
+  --stem: rgba(84, 96, 110, 0.5);
+  --ink: #2b333d;
+}
+
+/* The one accent in the whole device. */
+.accent {
+  --cap-top: rgba(96, 164, 224, 0.94);
+  --cap-bottom: rgba(48, 116, 184, 0.92);
+  --stem: rgba(24, 74, 124, 0.85);
+  --ink: #f2f8ff;
+}
